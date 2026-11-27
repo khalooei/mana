@@ -1,19 +1,6 @@
 name: Deploy website
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'site/**'
-      - 'build-site.sh'
-      - 'build.sh'
-      - 'install.sh'
-      - 'metadata.json'
-      - '*.js'
-      - '*.py'
-      - '*.css'
-      - 'schemas/**'
-      - '.github/workflows/pages.yml'
   workflow_dispatch:
 
 permissions:

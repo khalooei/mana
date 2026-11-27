@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install the latest stable MoAssistant bundle from a public GitHub release."""
+"""Install the latest stable Mana bundle from a public GitHub release."""
 
 import fcntl
 import hashlib
@@ -17,7 +17,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from zipfile import BadZipFile, ZipFile
 
 UUID = 'moassistant@moassistant.local'
-ASSET = 'moassistant.shell-extension.zip'
+ASSET = 'mana.shell-extension.zip'
 REPOSITORY = re.compile(r'[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}')
 TAG = re.compile(r'v[0-9]+\.[0-9]+\.[0-9]+')
 MAX_DOWNLOAD = 4 * 1024 * 1024
@@ -36,7 +36,7 @@ class GitHubRedirects(HTTPRedirectHandler):
 
 
 def open_url(url, accept):
-    request = Request(url, headers={'Accept': accept, 'User-Agent': 'MoAssistant-Updater/1'})
+    request = Request(url, headers={'Accept': accept, 'User-Agent': 'Mana-Updater/1'})
     return build_opener(GitHubRedirects()).open(request, timeout=15)
 
 
@@ -101,7 +101,7 @@ def numeric_version(version):
     return tuple(int(part) for part in version.split('.'))
 
 
-def update(repository, shell_major, progress=no_progress):
+def update(repository, shell_major, progress=no_progress, check_only=False):
     release = json.loads(get(f'https://api.github.com/repos/{repository}/releases/latest',
                              'application/vnd.github+json'))
     tag = release['tag_name']
@@ -119,13 +119,17 @@ def update(repository, shell_major, progress=no_progress):
     if not re.fullmatch(r'sha256:[0-9a-f]{64}', digest) or not 0 < asset['size'] <= MAX_DOWNLOAD:
         raise ValueError('Release asset is missing a valid digest or size')
 
+    if check_only:
+        print(f'version {tag[1:]}', flush=True)
+        return 'updateAvailable'
+
     current = installed_version()
     payload = download(f'https://github.com/{repository}/releases/download/{tag}/{ASSET}',
                        asset['size'], progress)
     progress('verifying')
     if len(payload) != asset['size'] or not hmac.compare_digest(hashlib.sha256(payload).hexdigest(), digest[7:]):
         raise ValueError('Release asset integrity check failed')
-    with tempfile.TemporaryDirectory(prefix='moassistant-update-') as directory:
+    with tempfile.TemporaryDirectory(prefix='mana-update-') as directory:
         package = Path(directory) / ASSET
         package.write_bytes(payload)
         metadata = inspect_package(package)
@@ -141,7 +145,7 @@ def update(repository, shell_major, progress=no_progress):
     return 'updateInstalled'
 
 
-def main(repository, shell_major, progress=no_progress):
+def main(repository, shell_major, progress=no_progress, check_only=False):
     if not REPOSITORY.fullmatch(repository) or repository.split('/')[1] in {'.', '..'}:
         return 'badRepository'
     cache = Path(os.environ.get('XDG_CACHE_HOME') or Path.home() / '.cache') / 'moassistant'
@@ -151,16 +155,16 @@ def main(repository, shell_major, progress=no_progress):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return 'updateBusy'
-        return update(repository, shell_major, progress)
+        return update(repository, shell_major, progress, check_only)
 
 
 if __name__ == '__main__':
     try:
-        args = sys.argv[1:]
-        progress = print_progress if args[-1:] == ['--progress'] else no_progress
-        if progress is print_progress:
-            args.pop()
-        print(main(*args, progress=progress))
+        repository, shell_major, *options = sys.argv[1:]
+        if set(options) - {'--progress', '--check-only'}:
+            raise ValueError('Unknown updater option')
+        progress = print_progress if '--progress' in options else no_progress
+        print(main(repository, shell_major, progress, '--check-only' in options))
     except (OSError, ValueError, KeyError, TypeError, RuntimeError, BadZipFile, subprocess.SubprocessError) as error:
-        print(f'MoAssistant update: {error}', file=sys.stderr)
+        print(f'Mana update: {error}', file=sys.stderr)
         print('updateError')

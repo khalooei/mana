@@ -7,7 +7,7 @@ export function beginRecording() {
     if (!Gst.is_initialized())
         Gst.init(null);
 
-    const directory = GLib.dir_make_tmp('moassistant-XXXXXX');
+    const directory = GLib.dir_make_tmp('mana-XXXXXX');
     const path = GLib.build_filenamev([directory, 'recording.pcm']);
     const activity = {lastSpeechAt: 0, level: -90};
     let noiseFloor = -64;

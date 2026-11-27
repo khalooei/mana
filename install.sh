@@ -3,7 +3,7 @@ set -eu
 
 uuid=moassistant@moassistant.local
 project=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
-filename=moassistant.shell-extension.zip
+filename=mana.shell-extension.zip
 archive=${1:-"$project/dist/$filename"}
 
 if [ "$(id -u)" -eq 0 ]; then
@@ -12,7 +12,7 @@ if [ "$(id -u)" -eq 0 ]; then
 fi
 for dependency in gnome-shell gnome-extensions gjs gsettings python3; do
     if ! command -v "$dependency" >/dev/null 2>&1; then
-        printf 'Missing dependency: %s. See the MoAssistant installation guide.\n' "$dependency" >&2
+        printf 'Missing dependency: %s. See the Mana installation guide.\n' "$dependency" >&2
         exit 1
     fi
 done
@@ -22,7 +22,7 @@ if ! gjs -c 'imports.gi.Gst.version_string();' >/dev/null 2>&1; then
 fi
 case $(gnome-shell --version) in
     'GNOME Shell 50'|'GNOME Shell 50.'*) ;;
-    *) printf 'MoAssistant requires GNOME Shell 50.\n' >&2; exit 1 ;;
+    *) printf 'Mana requires GNOME Shell 50.\n' >&2; exit 1 ;;
 esac
 
 if [ "$#" -eq 0 ] && [ ! -f "$archive" ]; then
@@ -45,7 +45,7 @@ from zipfile import ZipFile
 with ZipFile(sys.argv[1]) as bundle:
     metadata = json.loads(bundle.read('metadata.json'))
 if metadata.get('uuid') != sys.argv[2] or '50' not in metadata.get('shell-version', []):
-    raise SystemExit('This ZIP is not a MoAssistant package for GNOME Shell 50.')
+    raise SystemExit('This ZIP is not a Mana package for GNOME Shell 50.')
 print(metadata['version-name'])
 PY
 )
@@ -60,19 +60,19 @@ const uuid = ARGV[0];
 const enabled = settings.get_strv("enabled-extensions");
 const disabled = settings.get_strv("disabled-extensions");
 const extensions = Gio.File.new_for_path(GLib.build_filenamev([GLib.get_user_data_dir(), "gnome-shell", "extensions"]));
-function isPreviousMoAssistant(id) {
+function isPreviousMana(id) {
     if (id === uuid || !/^[a-zA-Z0-9._-]+@[a-zA-Z0-9._-]+$/.test(id))
         return false;
     try {
         const [, bytes] = extensions.get_child(id).get_child("metadata.json").load_contents(null);
         const metadata = JSON.parse(new TextDecoder().decode(bytes));
-        return metadata.uuid === id && metadata.name === "MoAssistant" &&
+        return metadata.uuid === id && (["Mana", "MoAssistant"].includes(metadata.name)) &&
             metadata["settings-schema"] === "org.gnome.shell.extensions.moassistant";
     } catch {
         return false;
     }
 }
-const current = enabled.filter(id => !isPreviousMoAssistant(id));
+const current = enabled.filter(id => !isPreviousMana(id));
 if (!current.includes(uuid))
     current.push(uuid);
 settings.delay();
@@ -85,11 +85,11 @@ Gio.Settings.sync();
 ' "$uuid"
 
 if [ "$(gsettings get org.gnome.shell allow-extension-installation)" = false ]; then
-    printf 'MoAssistant %s was installed. This GNOME profile blocks user-installed extensions.\n' "$version" >&2
+    printf 'Mana %s was installed. This GNOME profile blocks user-installed extensions.\n' "$version" >&2
     exit 1
 fi
 if [ "$(gsettings get org.gnome.shell disable-user-extensions)" = true ]; then
-    printf 'MoAssistant %s was queued. Turn on extensions in the GNOME Extensions app. If this is a first install, sign out and back in afterward.\n' "$version"
+    printf 'Mana %s was queued. Turn on extensions in the GNOME Extensions app. If this is a first install, sign out and back in afterward.\n' "$version"
     exit 0
 fi
 
@@ -99,14 +99,14 @@ read_info() {
 info=$(read_info)
 loaded_version=$(printf '%s\n' "$info" | awk '$1 == "Version:" { print $2 }')
 if [ "$loaded_version" != "$version" ]; then
-    printf 'MoAssistant %s is installed and enabled for the next GNOME session.\nSign out and back in once for GNOME to load it.\n' "$version"
+    printf 'Mana %s is installed and enabled for the next GNOME session.\nSign out and back in once for GNOME to load it.\n' "$version"
     exit 0
 fi
 
 for attempt in 1 2 3 4 5; do
     case "$info" in
         *'State: ACTIVE'*)
-            printf 'MoAssistant %s is active. Right-click the floating orb to open Preferences.\n' "$version"
+            printf 'Mana %s is active. Right-click the floating orb to open Preferences.\n' "$version"
             exit 0
             ;;
         *'State: ERROR'*) break ;;
@@ -115,5 +115,5 @@ for attempt in 1 2 3 4 5; do
     info=$(read_info)
 done
 printf '%s\n' "$info" >&2
-printf 'GNOME knows this MoAssistant version, but did not activate it. Check MoAssistant in the GNOME Extensions app.\n' >&2
+printf 'GNOME knows this Mana version, but did not activate it. Check Mana in the GNOME Extensions app.\n' >&2
 exit 1

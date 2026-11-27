@@ -1,20 +1,20 @@
-.moassistant-orb {
+.mana-orb {
   color: #f7f4ff;
 }
 
-.moassistant-orb-badge {
+.mana-orb-badge {
   border: 1px solid rgba(217, 205, 255, 0.66);
   border-radius: 999px;
   background-color: rgba(18, 16, 42, 0.92);
   color: #f7f4ff;
 }
 
-.moassistant-recording .moassistant-orb-badge { color: #ffbbcd; }
-.moassistant-processing .moassistant-orb-badge { color: #b9edff; }
-.moassistant-success .moassistant-orb-badge { color: #a2ffe2; }
-.moassistant-error .moassistant-orb-badge { color: #ffd0a6; }
+.mana-recording .mana-orb-badge { color: #ffbbcd; }
+.mana-processing .mana-orb-badge { color: #b9edff; }
+.mana-success .mana-orb-badge { color: #a2ffe2; }
+.mana-error .mana-orb-badge { color: #ffd0a6; }
 
-.moassistant-card {
+.mana-card {
   padding: 16px;
   spacing: 12px;
   border: 1px solid #484056;
@@ -24,101 +24,113 @@
   box-shadow: 0 12px 34px rgba(0, 0, 0, 0.52);
 }
 
-.moassistant-header, .moassistant-status, .moassistant-actions {
+.mana-header, .mana-status, .mana-actions {
   spacing: 8px;
 }
 
-.moassistant-header {
+.mana-header {
   padding-bottom: 10px;
   border-bottom: 1px solid #41384e;
 }
 
-.moassistant-brand {
+.mana-brand {
   color: #e5d7ff;
   font-size: 12pt;
   font-weight: 700;
 }
 
-.moassistant-icon-button {
+.mana-icon-button {
   padding: 6px;
   border-radius: 8px;
   color: #e0d4ef;
   background-color: #332941;
 }
 
-.moassistant-icon-button:hover, .moassistant-icon-button:focus {
+.mana-icon-button:hover, .mana-icon-button:focus {
   background-color: #534568;
 }
 
-.moassistant-status {
+.mana-status {
   color: #d6bfff;
 }
 
-.moassistant-recording .moassistant-status { color: #ffacba; }
-.moassistant-processing .moassistant-status { color: #adc2ff; }
-.moassistant-success .moassistant-status { color: #97e8ce; }
-.moassistant-error .moassistant-status { color: #ffd0a6; }
+.mana-recording .mana-status { color: #ffacba; }
+.mana-processing .mana-status { color: #adc2ff; }
+.mana-success .mana-status { color: #97e8ce; }
+.mana-error .mana-status { color: #ffd0a6; }
 
-.moassistant-title {
+.mana-title {
   font-weight: 700;
   font-size: 13pt;
 }
 
-.moassistant-description {
+.mana-description {
   color: #cec3dc;
   font-size: 10.5pt;
 }
 
-.moassistant-scroll {
+.mana-scroll {
   max-height: 200px;
   background-color: #181421;
   border: 1px solid #443952;
   border-radius: 12px;
 }
 
-.moassistant-result {
+.mana-result {
   padding: 10px 13px;
   color: #f5f0fc;
   font-size: 11.5pt;
 }
 
-.moassistant-action {
+.mana-action {
   padding: 8px 12px;
   border-radius: 10px;
   font-weight: 700;
   font-size: 10pt;
 }
 
-.moassistant-primary { background-color: #d9c6ff; color: #2a1847; }
-.moassistant-primary:hover, .moassistant-primary:focus { background-color: #eee4ff; }
-.moassistant-secondary { background-color: #3d324d; color: #f3eafa; }
-.moassistant-secondary:hover, .moassistant-secondary:focus { background-color: #554567; }
+.mana-primary { background-color: #d9c6ff; color: #2a1847; }
+.mana-primary:hover, .mana-primary:focus { background-color: #eee4ff; }
+.mana-secondary { background-color: #3d324d; color: #f3eafa; }
+.mana-secondary:hover, .mana-secondary:focus { background-color: #554567; }
 
-.moassistant-wave {
+.mana-wave {
   spacing: 5px;
   padding: 4px 14px;
   border-radius: 999px;
   background-color: rgba(221, 84, 119, 0.13);
 }
 
-.moassistant-wave-bar {
+.mana-wave-bar {
   border-radius: 999px;
   background-color: #ffacba;
 }
 
-.moassistant-sources { spacing: 8px; }
-.moassistant-source {
+.mana-sources { spacing: 8px; }
+.mana-source {
   padding: 10px 12px;
   border: 1px solid #4c3d5d;
   border-radius: 10px;
   background-color: #302640;
   color: #f4ecff;
 }
-.moassistant-source:hover, .moassistant-source:focus {
+.mana-source:hover, .mana-source:focus {
   border-color: #a887d4;
   background-color: #49365c;
 }
-.moassistant-source-row { spacing: 10px; }
-.moassistant-source-icon { color: #d5b9ff; }
-.moassistant-source-title { font-weight: 700; font-size: 10.5pt; }
-.moassistant-source-caption { color: #d1c1df; font-size: 9pt; }
+.mana-source-row { spacing: 10px; }
+.mana-source-icon { color: #d5b9ff; }
+.mana-source-title { font-weight: 700; font-size: 10.5pt; }
+.mana-source-caption { color: #d1c1df; font-size: 9pt; }
+
+.mana-panel-indicator { spacing: 3px; }
+.mana-panel-badge {
+  background-color: #ffba6a;
+  border-radius: 99px;
+  width: 6px;
+  height: 6px;
+  margin-bottom: 12px;
+}
+.mana-panel-heading { font-weight: 700; }
+.mana-panel-status { color: #d6c7e4; }
+.mana-panel-update { color: #ffcb8f; font-weight: 700; }

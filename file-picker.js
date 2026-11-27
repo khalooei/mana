@@ -14,7 +14,7 @@ export const audioFormats = Object.freeze({
 export function pickAudioFile(t) {
     const bus = Gio.DBus.session;
     const { promise, resolve, reject } = Promise.withResolvers();
-    const handle = `moassistant_${GLib.uuid_string_random().replaceAll('-', '')}`;
+    const handle = `mana_${GLib.uuid_string_random().replaceAll('-', '')}`;
     const sender = bus.get_unique_name().slice(1).replaceAll('.', '_');
     const expectedPath = `${DESKTOP}/request/${sender}/${handle}`;
     let requestPath = expectedPath;

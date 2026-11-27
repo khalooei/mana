@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="MoAssistant brings voice dictation to your GNOME desktop. Use your own OpenAI-compatible transcription endpoint.">
+  <meta name="description" content="Mana brings voice dictation to your GNOME desktop. Use your own OpenAI-compatible transcription endpoint.">
   <meta name="theme-color" content="#111019">
-  <title>MoAssistant — Voice to text on GNOME</title>
+  <title>Mana — Voice to text on GNOME</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cdefs%3E%3CradialGradient id='g' cx='.38' cy='.36' r='.7'%3E%3Cstop stop-color='%23effdff'/%3E%3Cstop offset='.3' stop-color='%2356dceb'/%3E%3Cstop offset='.65' stop-color='%23a47af4'/%3E%3Cstop offset='1' stop-color='%2320193c'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='24' cy='24' r='20' fill='url(%23g)'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -16,25 +16,25 @@
 <body>
   <header class="site-header" id="top">
     <div class="wrap nav-row">
-      <a class="wordmark" href="#top"><span class="brand-orb" aria-hidden="true"></span>MoAssistant</a>
+      <a class="wordmark" href="#top"><span class="brand-orb" aria-hidden="true"></span>Mana</a>
       <nav class="nav-links" aria-label="Main">
         <a href="#features" data-i18n="navFeatures">Features</a>
         <a href="#install" data-i18n="navInstall">Installation</a>
       </nav>
       <div class="nav-actions">
         <button class="language" type="button" id="language" aria-label="نمایش به فارسی">فارسی</button>
-        <a class="github" href="https://github.com/khalooei/moassistant">GitHub <span aria-hidden="true">↗</span></a>
+        <a class="github" href="https://github.com/khalooei/mana">GitHub <span aria-hidden="true">↗</span></a>
       </div>
     </div>
   </header>
   <main>
     <section class="wrap hero" aria-labelledby="hero-title">
       <div class="hero-copy">
-        <p class="platform"><span aria-hidden="true"></span><span data-i18n="platform">GNOME Shell 50</span><span class="divider" aria-hidden="true"></span><span data-version>v1.4.1</span></p>
+        <p class="platform"><span aria-hidden="true"></span><span data-i18n="platform">GNOME Shell 50</span><span class="divider" aria-hidden="true"></span><span data-version>v1.5.0</span></p>
         <h1 id="hero-title"><span data-i18n="headline">Speak freely.</span><br><em data-i18n="headlineAccent">Keep the words.</em></h1>
         <p class="hero-desc" data-i18n="heroDescription">A floating voice assistant for your GNOME desktop. Click to record and pause for text. Use live transcription or upload a file with the service you choose.</p>
         <div class="hero-actions">
-          <a class="button primary" href="https://github.com/khalooei/moassistant/releases/latest/download/moassistant.shell-extension.zip" data-file="moassistant.shell-extension.zip"><span aria-hidden="true">↓</span> <span data-i18n="download">Download for GNOME</span></a>
+          <a class="button primary" href="https://github.com/khalooei/mana/releases/latest/download/mana.shell-extension.zip" data-file="mana.shell-extension.zip"><span aria-hidden="true">↓</span> <span data-i18n="download">Download for GNOME</span></a>
           <a class="button secondary" href="#install"><span data-i18n="setup">Set it up</span> <span aria-hidden="true">↘</span></a>
         </div>
       </div>
@@ -56,8 +56,8 @@
     </section>
 
     <section class="wrap features" id="features" aria-label="Features">
-      <article><span class="feature-icon icon-orb" aria-hidden="true"></span><h2 data-i18n="floating">Put the orb anywhere</h2><p data-i18n="floatingCopy">Drag it across displays. Its glow and motion change as it listens and transcribes.</p></article>
-      <article><span class="feature-icon icon-api" aria-hidden="true">&lt;/&gt;</span><h2 data-i18n="provider">Choose your API</h2><p data-i18n="providerCopy">Set a hosted or local OpenAI-compatible endpoint, model, and API key.</p></article>
+      <article><span class="feature-icon icon-orb" aria-hidden="true"></span><h2 data-i18n="floating">Put the orb anywhere</h2><p data-i18n="floatingCopy">Drag the orb across displays or open Mana in the GNOME top bar to see its status and settings.</p></article>
+      <article><span class="feature-icon icon-api" aria-hidden="true">&lt;/&gt;</span><h2 data-i18n="provider">Choose your API</h2><p data-i18n="providerCopy">Set a hosted or local OpenAI-compatible endpoint, then test the connection from Preferences.</p></article>
       <article><span class="feature-icon icon-language" aria-hidden="true">Aa</span><h2 data-i18n="languages">Work in your language</h2><p data-i18n="languagesCopy">Use English, Persian, Arabic, or Simplified Chinese. Pick the spoken language separately.</p></article>
     </section>
 
@@ -65,13 +65,13 @@
       <div class="setup-copy">
         <h2 id="setup-title" data-i18n="setupTitle">Install on GNOME.</h2>
         <p data-i18n="setupDescription">Save the ZIP and installer in Downloads. Run the command below, then sign out of GNOME and back in. The orb will appear automatically.</p>
-        <div class="guide-links"><a href="https://github.com/khalooei/moassistant#install-on-ubuntu-2604-and-gnome-shell-50">English ↗</a><a href="https://github.com/khalooei/moassistant/blob/main/docs/README.fa.md">فارسی ↗</a><a href="https://github.com/khalooei/moassistant/blob/main/docs/README.ar.md">العربية ↗</a><a href="https://github.com/khalooei/moassistant/blob/main/docs/README.zh-CN.md">简体中文 ↗</a></div>
+        <div class="guide-links"><a href="https://github.com/khalooei/mana#install-on-ubuntu-2604-and-gnome-shell-50">English ↗</a><a href="https://github.com/khalooei/mana/blob/main/docs/README.fa.md">فارسی ↗</a><a href="https://github.com/khalooei/mana/blob/main/docs/README.ar.md">العربية ↗</a><a href="https://github.com/khalooei/mana/blob/main/docs/README.zh-CN.md">简体中文 ↗</a></div>
       </div>
       <div class="install-card">
         <div class="install-head"><span data-i18n="terminal">Terminal</span><button type="button" id="copy" data-i18n="copy">Copy command</button></div>
         <pre dir="ltr"><code id="command">cd ~/Downloads
 sh ./install.sh</code></pre>
-        <div class="install-foot"><a href="https://github.com/khalooei/moassistant/releases/latest/download/install.sh" data-file="install.sh" data-i18n="installer">Download installer ↗</a><span data-i18n="noSudo">Run without sudo</span></div>
+        <div class="install-foot"><a href="https://github.com/khalooei/mana/releases/latest/download/install.sh" data-file="install.sh" data-i18n="installer">Download installer ↗</a><span data-i18n="noSudo">Run without sudo</span></div>
       </div>
       <details class="dependencies">
         <summary data-i18n="dependencies">Ubuntu dependencies</summary>
@@ -81,8 +81,8 @@ sh ./install.sh</code></pre>
     </section>
   </main>
   <footer class="wrap footer">
-    <a class="wordmark" href="#top"><span class="brand-orb" aria-hidden="true"></span>MoAssistant</a>
-    <span data-i18n="credit">Developed by Mohammad Khalooei</span>
+    <a class="wordmark" href="#top"><span class="brand-orb" aria-hidden="true"></span>Mana</a>
+    <a href="https://github.com/khalooei" data-i18n="credit">Developed by Mohammad Khalooei</a>
     <a href="#install" data-i18n="navInstall">Installation</a>
   </footer>
 </body>

@@ -3,10 +3,10 @@ import Gio from 'gi://Gio';
 import Gtk from 'gi://Gtk?version=4.0';
 
 import * as Config from 'resource:///org/gnome/Shell/Extensions/js/misc/config.js';
-import MoAssistantPreferences from './preferences.js';
+import ManaPreferences from './preferences.js';
 import { checkForUpdates, releaseRepository, validRepository } from './updates.js';
 
-export default class GitHubPreferences extends MoAssistantPreferences {
+export default class GitHubPreferences extends ManaPreferences {
     addChannelPreferences({ window, settings, pages, widgets, leftToRight, about, translated, translations, translate, toast }) {
         const updatesPage = translated(new Adw.PreferencesPage({ icon_name: 'software-update-available-symbolic' }), { title: 'updates' });
         const updates = translated(new Adw.PreferencesGroup(), { description: 'repoHint' });

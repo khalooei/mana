@@ -4,14 +4,15 @@ import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
 
 import { ExtensionPreferences } from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
+import { DEVELOPER, PRODUCT, WEBSITE } from './brand.js';
 import { errorMessage, interfaceLanguages, localization, LocalizedError } from './i18n.js';
-import { bindLegacyKey, lookupKey, saveKey, validateConfiguration } from './speech.js';
+import { bindLegacyKey, lookupKey, saveKey, testConnection, validateConfiguration } from './speech.js';
 
 const positions = ['bottom-right', 'bottom-left', 'top-right', 'top-left'];
 const positionLabels = ['bottomRight', 'bottomLeft', 'topRight', 'topLeft'];
 const languageNames = ['English', 'فارسی', 'العربية', '简体中文'];
 
-export default class MoAssistantPreferences extends ExtensionPreferences {
+export default class ManaPreferences extends ExtensionPreferences {
     fillPreferencesWindow(window) {
         const settings = this.getSettings();
         const legacyOrigin = bindLegacyKey(settings);
@@ -26,14 +27,14 @@ export default class MoAssistantPreferences extends ExtensionPreferences {
             return widget;
         };
         const toast = title => window.add_toast(new Adw.Toast({ title, use_markup: false }));
-        window.set_title('MoAssistant');
+        window.set_title(PRODUCT);
         window.set_default_size(650, 670);
         window.set_search_enabled(false);
 
         const servicePage = translated(new Adw.PreferencesPage({ icon_name: 'audio-input-microphone-symbolic' }), { title: 'speechToText' });
         const overview = new Adw.PreferencesGroup();
         overview.add(translated(new Adw.StatusPage({
-            icon_name: 'audio-input-microphone-symbolic', title: 'MoAssistant', css_classes: ['compact'],
+            icon_name: 'audio-input-microphone-symbolic', title: PRODUCT, css_classes: ['compact'],
         }), { description: 'tagline' }));
         servicePage.add(overview);
 
@@ -53,6 +54,16 @@ export default class MoAssistantPreferences extends ExtensionPreferences {
         saveGroup.add(save);
         servicePage.add(saveGroup);
 
+        const diagnostics = new Adw.PreferencesGroup();
+        const testRow = translated(new Adw.ActionRow(), { title: 'connectionTest' });
+        const testIcon = new Gtk.Image({ icon_name: 'network-transmit-receive-symbolic', valign: Gtk.Align.CENTER });
+        const testButton = translated(new Gtk.Button({ css_classes: ['pill'], valign: Gtk.Align.CENTER,
+            sensitive: false }), { label: 'testConnection' });
+        testRow.add_prefix(testIcon);
+        testRow.add_suffix(testButton);
+        diagnostics.add(testRow);
+        servicePage.add(diagnostics);
+
         const desktopPage = translated(new Adw.PreferencesPage({ icon_name: 'preferences-desktop-symbolic' }), { title: 'desktop' });
         const desktop = new Adw.PreferencesGroup();
         const position = translated(new Adw.ComboRow(), { title: 'orbPosition', subtitle: 'orbPositionTip' });
@@ -65,6 +76,11 @@ export default class MoAssistantPreferences extends ExtensionPreferences {
         const autoCopy = translated(new Adw.SwitchRow(), { title: 'autoCopy', subtitle: 'autoCopyTip' });
         settings.bind('auto-copy', autoCopy, 'active', Gio.SettingsBindFlags.DEFAULT);
         const interfaceLanguage = translated(new Adw.ComboRow(), { title: 'interfaceLanguage' });
+        for (const [name, title] of [['show-orb', 'showOrb'], ['show-panel', 'showPanel']]) {
+            const row = translated(new Adw.SwitchRow(), { title });
+            settings.bind(name, row, 'active', Gio.SettingsBindFlags.DEFAULT);
+            desktop.add(row);
+        }
         desktop.add(interfaceLanguage);
         desktop.add(position);
         desktop.add(autoCopy);
@@ -76,11 +92,19 @@ export default class MoAssistantPreferences extends ExtensionPreferences {
         resetGroup.add(reset);
         desktopPage.add(resetGroup);
         const about = translated(new Adw.PreferencesGroup(), { title: 'about' });
-        about.add(translated(new Adw.ActionRow({ subtitle: `MoAssistant ${this.metadata['version-name']}` }), { title: 'author' }));
+        about.add(translated(new Adw.ActionRow({ subtitle: `${PRODUCT} ${this.metadata['version-name']}` }), { title: 'author' }));
+        for (const [href, title] of [[WEBSITE, 'officialWebsite'], [DEVELOPER, 'developerWebsite']]) {
+            const row = translated(new Adw.ActionRow(), { title });
+            const link = new Gtk.LinkButton({ uri: href, label: '↗', valign: Gtk.Align.CENTER });
+            translations.push(() => link.set_tooltip_text(locale.t(title)));
+            row.add_suffix(link);
+            row.activatable_widget = link;
+            about.add(row);
+        }
         servicePage.add(about);
 
         const pages = [servicePage, desktopPage];
-        const widgets = [window, servicePage, overview, service, saveGroup, desktopPage, desktop, resetGroup, about];
+        const widgets = [window, servicePage, overview, service, saveGroup, diagnostics, desktopPage, desktop, resetGroup, about];
         const leftToRight = [endpoint, model, language, key];
         this.addChannelPreferences?.({
             window, settings, pages, widgets, leftToRight, about, translated, translations,
@@ -105,6 +129,22 @@ export default class MoAssistantPreferences extends ExtensionPreferences {
             interfaceLanguage.selected = Math.max(0, interfaceLanguages.indexOf(settings.get_string('interface-language')));
             localizing = false;
         };
+        let connectionState = 'connectionHint';
+        let connectionError = null;
+        let connectionRequest = null;
+        let closed = false;
+        const refreshConnection = () => {
+            const success = connectionState === 'connectionSuccess';
+            const failure = connectionState === 'connectionFailed';
+            testIcon.icon_name = success ? 'emblem-ok-symbolic' : failure ? 'dialog-error-symbolic' :
+                'network-transmit-receive-symbolic';
+            testIcon.remove_css_class('success');
+            testIcon.remove_css_class('error');
+            if (success || failure)
+                testIcon.add_css_class(success ? 'success' : 'error');
+            testRow.subtitle = failure ? errorMessage(connectionError, locale.t, connectionState) : locale.t(connectionState);
+        };
+        translations.push(refreshConnection);
         localize();
         let localeRefresh = 0;
         interfaceLanguage.connect('notify::selected', () => {
@@ -121,6 +161,8 @@ export default class MoAssistantPreferences extends ExtensionPreferences {
             }
         });
         window.connect('close-request', () => {
+            closed = true;
+            connectionRequest?.cancel();
             if (localeRefresh) {
                 GLib.source_remove(localeRefresh);
                 localeRefresh = 0;
@@ -150,10 +192,47 @@ export default class MoAssistantPreferences extends ExtensionPreferences {
         } catch {
             // The endpoint can be repaired before saving.
         }
-        loadKey(initialOrigin).finally(() => { save.sensitive = true; });
+        loadKey(initialOrigin).finally(() => { save.sensitive = testButton.sensitive = !closed; });
         key.connect('changed', () => {
             if (key.sensitive)
                 keyChanged = true;
+        });
+        for (const row of [endpoint, model, language, key]) {
+            row.connect('changed', () => {
+                connectionRequest?.cancel();
+                connectionRequest = null;
+                connectionState = 'connectionHint';
+                refreshConnection();
+                testButton.sensitive = key.sensitive && save.sensitive;
+            });
+        }
+        testButton.connect('clicked', async () => {
+            const request = new Gio.Cancellable();
+            connectionRequest = request;
+            connectionState = 'connectionTesting';
+            testButton.sensitive = false;
+            refreshConnection();
+            try {
+                const configuration = validateConfiguration(endpoint.text, model.text, language.text);
+                const providedKey = keyChanged || keyOrigin === configuration.origin
+                    ? key.text.trim() : await lookupKey(configuration.origin, legacyOrigin, request);
+                if (/\s/.test(providedKey))
+                    throw new LocalizedError('invalidKey');
+                await testConnection(configuration, providedKey, request);
+                if (connectionRequest === request)
+                    connectionState = 'connectionSuccess';
+            } catch (error) {
+                if (connectionRequest === request && !request.is_cancelled()) {
+                    connectionState = 'connectionFailed';
+                    connectionError = error;
+                }
+            } finally {
+                if (connectionRequest === request && !closed) {
+                    connectionRequest = null;
+                    refreshConnection();
+                    testButton.sensitive = key.sensitive && save.sensitive;
+                }
+            }
         });
         save.connect('clicked', async () => {
             const values = [endpoint.text.trim(), model.text.trim(), language.text.trim().toLowerCase()];
@@ -168,7 +247,7 @@ export default class MoAssistantPreferences extends ExtensionPreferences {
                 toast(errorMessage(error, locale.t, 'invalidEndpoint'));
                 return;
             }
-            save.sensitive = false;
+            save.sensitive = testButton.sensitive = false;
             const wasSensitive = key.sensitive;
             key.sensitive = false;
             try {
@@ -187,6 +266,7 @@ export default class MoAssistantPreferences extends ExtensionPreferences {
             } finally {
                 save.sensitive = true;
                 key.sensitive = wasSensitive;
+                testButton.sensitive = wasSensitive && !connectionRequest;
             }
         });
     }

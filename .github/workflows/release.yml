@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing release tag (for example v1.4.1)
+        description: Existing release tag (for example v1.5.0)
         required: true
         type: string
 
@@ -47,8 +47,10 @@ jobs:
           fi
           ./build.sh
           ./build.sh --gnome-extensions
-          unzip -t dist/moassistant.shell-extension.zip
-          unzip -t dist/moassistant-gnome-extensions.zip
+          unzip -t dist/mana.shell-extension.zip
+          unzip -t dist/mana-gnome-extensions.zip
+          # Existing installations use this asset name to receive the rename update.
+          cp dist/mana.shell-extension.zip dist/moassistant.shell-extension.zip
       - name: Publish stable release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -56,7 +58,7 @@ jobs:
           if gh release view "$RELEASE_TAG" --json tagName --jq .tagName >/dev/null 2>&1; then
             printf 'Release %s is already published.\n' "$RELEASE_TAG"
           else
-            gh release create "$RELEASE_TAG" dist/moassistant.shell-extension.zip \
-              dist/moassistant-gnome-extensions.zip install.sh \
-              --verify-tag --generate-notes --title "MoAssistant ${RELEASE_TAG#v}"
+            gh release create "$RELEASE_TAG" dist/mana.shell-extension.zip \
+              dist/mana-gnome-extensions.zip "dist/moassistant.shell-extension.zip#Compatibility ZIP for existing installations" install.sh \
+              --verify-tag --generate-notes --title "Mana ${RELEASE_TAG#v}"
           fi

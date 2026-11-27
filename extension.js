@@ -7,6 +7,8 @@ import St from 'gi://St';
 
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import { PRODUCT } from './brand.js';
+import { ManaPanel } from './panel.js';
 import { pickAudioFile } from './file-picker.js';
 import { errorMessage, localization, LocalizedError } from './i18n.js';
 import { ORB_CANVAS, OrbVisual } from './orb.js';
@@ -40,12 +42,12 @@ function label(text, styleClass) {
 function iconButton(iconName, name) {
     return new St.Button({
         child: new St.Icon({ icon_name: iconName, icon_size: 16 }),
-        style_class: 'moassistant-icon-button', accessible_name: name,
+        style_class: 'mana-icon-button', accessible_name: name,
         can_focus: true, track_hover: true,
     });
 }
 
-export default class MoAssistant extends Extension {
+export default class Mana extends Extension {
     enable() {
         this._settings = this.getSettings();
         this._state = 'idle';
@@ -58,6 +60,9 @@ export default class MoAssistant extends Extension {
         this._animationTick = 0;
         this._recordingTick = 0;
         this._job = null;
+        this._availableVersion = '';
+        this._updatePending = false;
+        this._storeUpdate = false;
 
         this._drag = null;
         const orbLayout = new St.Widget({ layout_manager: new Clutter.FixedLayout() });
@@ -65,8 +70,8 @@ export default class MoAssistant extends Extension {
         const inset = (SIZE - ORB_CANVAS) / 2;
         this._visual.actor.set_position(inset, inset);
         orbLayout.add_child(this._visual.actor);
-        this._orbIcon = new St.Icon({ icon_size: 12, style_class: 'moassistant-orb-icon' });
-        this._badge = new St.Bin({ child: this._orbIcon, style_class: 'moassistant-orb-badge',
+        this._orbIcon = new St.Icon({ icon_size: 12, style_class: 'mana-orb-icon' });
+        this._badge = new St.Bin({ child: this._orbIcon, style_class: 'mana-orb-badge',
             width: 20, height: 20, x: SIZE - 24, y: SIZE - 24 });
         orbLayout.add_child(this._badge);
         this._orb = new St.Button({
@@ -84,14 +89,38 @@ export default class MoAssistant extends Extension {
         this._addDragGesture();
         this._orb.connect('key-press-event', (_actor, event) => this._escape(event));
 
-        this._loadInterface();
-        Main.layoutManager.addTopChrome(this._orb, { trackFullscreen: true });
-        this._orb.connect('notify::visible', () => {
-            if (!this._orb.visible) {
+        this._orbLayer = new St.Widget({ layout_manager: new Clutter.BinLayout(), width: SIZE, height: SIZE });
+        this._orbLayer.add_child(this._orb);
+        Main.layoutManager.addTopChrome(this._orbLayer, { trackFullscreen: true });
+        this._orbLayerVisibilitySignal = this._orbLayer.connect('notify::visible', () => {
+            if (!this._orbLayer.visible) {
                 this._clearGestureTimers();
                 this._closeCard();
             }
         });
+        this._panel = new ManaPanel(this.uuid, this._settings, {
+            activate: () => {
+                if (this._job)
+                    this._activateOrb();
+                else if (['success', 'error'].includes(this._state))
+                    this._showCard();
+                else
+                    this._showModes();
+            },
+            preferences: () => this._openSettings(),
+        }, localization(this._settings.get_string('interface-language')).t);
+        this._loadInterface();
+        this._refreshVisibility();
+        this._orbVisibilitySignal = this._settings.connect('changed::show-orb', () => this._refreshVisibility());
+        this._panelVisibilitySignal = this._settings.connect('changed::show-panel', () => this._refreshVisibility());
+        this._storeUpdate = Main.extensionManager.lookup(this.uuid)?.hasUpdate ?? false;
+        this._storeUpdateSignal = Main.extensionManager.connect('extension-state-changed', (_manager, extension) => {
+            if (extension.uuid === this.uuid) {
+                this._storeUpdate = extension.hasUpdate;
+                this._refreshUpdateBadge();
+            }
+        });
+        this._refreshUpdateBadge();
         this._monitorSignal = Main.layoutManager.connect('monitors-changed', () => this._place());
         this._workAreaSignal = global.display.connect('workareas-changed', () => this._place());
         this._positionSignal = this._settings.connect('changed::position', () => this._place());
@@ -106,19 +135,26 @@ export default class MoAssistant extends Extension {
         this._settings.disconnect(this._positionSignal);
         this._settings.disconnect(this._floatingSignal);
         this._settings.disconnect(this._languageSignal);
+        this._settings.disconnect(this._orbVisibilitySignal);
+        this._settings.disconnect(this._panelVisibilitySignal);
+        Main.extensionManager.disconnect(this._storeUpdateSignal);
         Main.layoutManager.disconnect(this._monitorSignal);
         global.display.disconnect(this._workAreaSignal);
         this._drag = null;
+        this._orbLayer.disconnect(this._orbLayerVisibilitySignal);
         this._card.destroy();
         this._visual.destroy();
-        this._orb.destroy();
-        this._card = this._orb = this._settings = null;
+        this._panel.destroy();
+        this._orbLayer.destroy();
+        this._card = this._orb = this._orbLayer = this._panel = this._settings = null;
     }
 
     _loadInterface() {
         const wasOpen = this._card?.visible;
         this._card?.destroy();
         this._locale = localization(this._settings.get_string('interface-language'));
+        this._panel.localize(this._locale.t);
+        this._refreshUpdateBadge();
         this._buildCard();
         Main.layoutManager.addTopChrome(this._card);
         this._card.connect('notify::height', () => this._place());
@@ -135,14 +171,14 @@ export default class MoAssistant extends Extension {
                 box.add_child(child);
         };
         this._card = new St.BoxLayout({
-            orientation: Clutter.Orientation.VERTICAL, style_class: 'moassistant-card', reactive: true,
+            orientation: Clutter.Orientation.VERTICAL, style_class: 'mana-card', reactive: true,
             visible: false, width: 350,
         });
         this._card.set_text_direction(rtl ? Clutter.TextDirection.RTL : Clutter.TextDirection.LTR);
         this._card.connect('key-press-event', (_actor, event) => this._escape(event));
 
-        const header = new St.BoxLayout({ style_class: 'moassistant-header' });
-        const brand = label('MoAssistant', 'moassistant-brand');
+        const header = new St.BoxLayout({ style_class: 'mana-header' });
+        const brand = label(PRODUCT, 'mana-brand');
         brand.x_expand = true;
         brand.x_align = leading;
         brand.y_align = Clutter.ActorAlign.CENTER;
@@ -153,14 +189,14 @@ export default class MoAssistant extends Extension {
         add(header, [brand, settings, close]);
         this._card.add_child(header);
 
-        const status = new St.BoxLayout({ style_class: 'moassistant-status', x_align: leading });
+        const status = new St.BoxLayout({ style_class: 'mana-status', x_align: leading });
         this._statusIcon = new St.Icon({ icon_size: 15 });
-        this._title = label('', 'moassistant-title');
+        this._title = label('', 'mana-title');
         this._title.y_align = Clutter.ActorAlign.CENTER;
         add(status, [this._statusIcon, this._title]);
         this._card.add_child(status);
 
-        this._description = label('', 'moassistant-description');
+        this._description = label('', 'mana-description');
         this._description.clutter_text.line_wrap = true;
         this._description.x_align = leading;
         this._description.clutter_text.set_text_direction(rtl ? Clutter.TextDirection.RTL : Clutter.TextDirection.LTR);
@@ -169,15 +205,15 @@ export default class MoAssistant extends Extension {
         this._card.add_child(this._description);
 
         this._sourceMenu = new St.BoxLayout({ orientation: Clutter.Orientation.VERTICAL,
-            style_class: 'moassistant-sources', visible: false });
+            style_class: 'mana-sources', visible: false });
         const sourceButton = (icon, title, description, onClick) => {
             const copy = new St.BoxLayout({ orientation: Clutter.Orientation.VERTICAL, x_expand: true });
-            copy.add_child(label(t(title), 'moassistant-source-title'));
-            copy.add_child(label(t(description), 'moassistant-source-caption'));
-            const row = new St.BoxLayout({ style_class: 'moassistant-source-row' });
-            add(row, [new St.Icon({ icon_name: icon, icon_size: 19, style_class: 'moassistant-source-icon',
+            copy.add_child(label(t(title), 'mana-source-title'));
+            copy.add_child(label(t(description), 'mana-source-caption'));
+            const row = new St.BoxLayout({ style_class: 'mana-source-row' });
+            add(row, [new St.Icon({ icon_name: icon, icon_size: 19, style_class: 'mana-source-icon',
                 y_align: Clutter.ActorAlign.CENTER }), copy]);
-            const button = new St.Button({ child: row, style_class: 'moassistant-source', can_focus: true,
+            const button = new St.Button({ child: row, style_class: 'mana-source', can_focus: true,
                 track_hover: true, accessible_name: t(title) });
             button.connect('clicked', onClick);
             this._sourceMenu.add_child(button);
@@ -187,11 +223,11 @@ export default class MoAssistant extends Extension {
         this._card.add_child(this._sourceMenu);
 
         this._wave = new St.BoxLayout({
-            style_class: 'moassistant-wave', x_align: Clutter.ActorAlign.CENTER, height: 24,
+            style_class: 'mana-wave', x_align: Clutter.ActorAlign.CENTER, height: 24,
         });
         this._bars = [10, 16, 23, 16, 10].map(height => {
             const bar = new St.Widget({
-                style_class: 'moassistant-wave-bar', width: 4, height,
+                style_class: 'mana-wave-bar', width: 4, height,
                 y_align: Clutter.ActorAlign.CENTER,
                 pivot_point: new Graphene.Point({ x: 0.5, y: 0.5 }),
             });
@@ -201,11 +237,11 @@ export default class MoAssistant extends Extension {
         this._card.add_child(this._wave);
 
         this._scroll = new St.ScrollView({
-            style_class: 'moassistant-scroll', hscrollbar_policy: St.PolicyType.NEVER,
+            style_class: 'mana-scroll', hscrollbar_policy: St.PolicyType.NEVER,
             vscrollbar_policy: St.PolicyType.AUTOMATIC, overlay_scrollbars: true, visible: false,
         });
         const result = new St.BoxLayout({ orientation: Clutter.Orientation.VERTICAL });
-        this._resultLabel = label('', 'moassistant-result');
+        this._resultLabel = label('', 'mana-result');
         this._resultLabel.x_expand = true;
         this._resultLabel.x_align = Clutter.ActorAlign.FILL;
         this._resultLabel.clutter_text.line_wrap = true;
@@ -215,9 +251,9 @@ export default class MoAssistant extends Extension {
         this._scroll.set_child(result);
         this._card.add_child(this._scroll);
 
-        const actions = new St.BoxLayout({ style_class: 'moassistant-actions', x_align: leading });
+        const actions = new St.BoxLayout({ style_class: 'mana-actions', x_align: leading });
         this._primary = new St.Button({
-            style_class: 'moassistant-action moassistant-primary', can_focus: true, track_hover: true,
+            style_class: 'mana-action mana-primary', can_focus: true, track_hover: true,
         });
         this._primary.connect('clicked', () => {
             if (this._state === 'success')
@@ -228,7 +264,7 @@ export default class MoAssistant extends Extension {
                 this._start();
         });
         this._secondary = new St.Button({
-            style_class: 'moassistant-action moassistant-secondary', can_focus: true, track_hover: true,
+            style_class: 'mana-action mana-secondary', can_focus: true, track_hover: true,
         });
         this._secondary.connect('clicked', () => {
             if (this._job)
@@ -249,8 +285,11 @@ export default class MoAssistant extends Extension {
         this._orbIcon.icon_name = icon;
         this._statusIcon.icon_name = icon;
         this._title.text = t(title);
-        this._orb.set_style_class_name(`moassistant-orb moassistant-${state}`);
-        this._card.set_style_class_name(`moassistant-card moassistant-${state}`);
+        this._panel.setStatus(state === 'idle' ? 'panelReady' : title, icon,
+            state === 'recording' ? 'stop' : state === 'success' ? 'showTranscript' :
+                ['processing', 'selecting', 'error'].includes(state) ? 'showStatus' : 'chooseSource');
+        this._orb.set_style_class_name(`mana-orb mana-${state}`);
+        this._card.set_style_class_name(`mana-card mana-${state}`);
         this._primary.visible = !['choose', 'selecting', 'processing'].includes(state);
         this._secondary.visible = ['selecting', 'recording', 'processing', 'success'].includes(state);
         this._sourceMenu.visible = state === 'choose';
@@ -327,8 +366,8 @@ export default class MoAssistant extends Extension {
         const pan = new Clutter.PanGesture({ required_button: 1, begin_threshold: 7 });
         pan.connect('recognize', () => {
             this._clearGestureTimers();
-            this._drag = { originX: this._orb.x, originY: this._orb.y, x: this._orb.x,
-                y: this._orb.y, monitor: this._orbMonitor };
+            this._drag = { originX: this._orbLayer.x, originY: this._orbLayer.y, x: this._orbLayer.x,
+                y: this._orbLayer.y, monitor: this._orbMonitor };
             this._orb.set_cursor_type(Clutter.CursorType.GRABBING);
             this._updateOrbHighlight();
         });
@@ -362,8 +401,8 @@ export default class MoAssistant extends Extension {
             const manager = global.backend.get_monitor_manager();
             const logicalMonitor = manager.get_logical_monitors().find(item => item.get_number() === monitor);
             const connector = logicalMonitor?.get_monitors()[0]?.get_connector() ?? '';
-            const x = clamp((this._orb.x - area.x) / Math.max(1, area.width - SIZE), 0, 1);
-            const y = clamp((this._orb.y - area.y) / Math.max(1, area.height - SIZE), 0, 1);
+            const x = clamp((this._orbLayer.x - area.x) / Math.max(1, area.width - SIZE), 0, 1);
+            const y = clamp((this._orbLayer.y - area.y) / Math.max(1, area.height - SIZE), 0, 1);
             this._settings.set_value('floating-position', new GLib.Variant('(sdd)', [connector, x, y]));
         }
         this._place();
@@ -375,7 +414,9 @@ export default class MoAssistant extends Extension {
         const [connector, relativeX, relativeY] = this._settings.get_value('floating-position').deepUnpack();
         const savedMonitor = connector ? global.backend.get_monitor_manager().get_monitor_for_connector(connector) : -1;
         const preferred = this._drag?.monitor ?? savedMonitor;
-        const index = Main.layoutManager.monitors[preferred]?.index ?? Main.layoutManager.primaryIndex;
+        const anchoredToPanel = !this._orb.visible || !this._orbLayer.visible;
+        const index = anchoredToPanel ? Main.layoutManager.primaryIndex :
+            Main.layoutManager.monitors[preferred]?.index ?? Main.layoutManager.primaryIndex;
         const area = Main.layoutManager.getWorkAreaForMonitor(index);
         const position = this._settings.get_string('position');
         const custom = relativeX >= 0 && relativeY >= 0;
@@ -386,11 +427,19 @@ export default class MoAssistant extends Extension {
         const x = Math.round(clamp(desiredX, area.x, area.x + area.width - SIZE));
         const y = Math.round(clamp(desiredY, area.y, area.y + area.height - SIZE));
         this._orbMonitor = index;
-        this._orb.set_position(x, y);
+        this._orbLayer.set_position(x, y);
 
         const width = Math.min(350, Math.max(SIZE, area.width - MARGIN * 2));
         this._card.width = width;
         const height = this._card.get_preferred_height(width)[1];
+        if (anchoredToPanel) {
+            const panel = this._panel.button;
+            const [left] = panel.get_transformed_position();
+            this._cardAbove = false;
+            const cardX = left + panel.width / 2 - width / 2;
+            this._card.set_position(clamp(cardX, area.x + MARGIN, area.x + area.width - width - MARGIN), area.y + 12);
+            return;
+        }
         const above = y - area.y;
         const below = area.y + area.height - y - SIZE;
         this._cardAbove = above >= height + 9 || above > below;
@@ -401,7 +450,8 @@ export default class MoAssistant extends Extension {
     }
 
     _showCard() {
-        if (this._card.visible || !this._orb.visible)
+        if (this._card.visible || !(this._orb.visible && this._orbLayer.visible) &&
+            !this._settings.get_boolean('show-panel'))
             return;
         this._card.show();
         this._place();
@@ -425,8 +475,27 @@ export default class MoAssistant extends Extension {
         if (event.get_key_symbol() !== Clutter.KEY_Escape || !this._card.visible)
             return Clutter.EVENT_PROPAGATE;
         this._closeCard();
-        this._orb.grab_key_focus();
+        if (this._orb.visible)
+            this._orb.grab_key_focus();
+        else
+            this._panel.button.grab_key_focus();
         return Clutter.EVENT_STOP;
+    }
+
+    _refreshVisibility() {
+        const orb = this._settings.get_boolean('show-orb');
+        const panel = this._settings.get_boolean('show-panel');
+        this._orb.visible = orb;
+        this._panel.setVisibility(orb, panel);
+        if (!orb)
+            this._clearGestureTimers();
+        if (!orb && !panel)
+            this._closeCard();
+        this._place();
+    }
+
+    _refreshUpdateBadge() {
+        this._panel.setUpdate(this._availableVersion, this._updatePending, this._storeUpdate);
     }
 
     _updateOrbHighlight() {

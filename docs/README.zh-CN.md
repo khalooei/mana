@@ -1,4 +1,4 @@
-# MoAssistant
+# Mana
 
 **适用于 GNOME 桌面的个人语音听写与口述记录助手**
 
@@ -6,7 +6,7 @@
 
 [English](../README.md) · [فارسی](README.fa.md) · [العربية](README.ar.md) · **简体中文**
 
-![MoAssistant 音频来源菜单和英文界面中的右对齐波斯语转写](preview.png)
+![Mana 顶栏菜单、波斯语转写与连接测试](preview.png)
 
 点击悬浮圆钮开始录音，说完后停顿或再点一次即可转写。结果会显示在圆钮旁边。圆钮待机时有柔和的光晕，录音或转写时动画会加快。按住鼠标左键可将圆钮拖至任意位置，扩展会记住该位置。可在桌面设置中将圆钮移回屏幕角落或启用自动复制。界面支持简体中文、英语、波斯语和阿拉伯语。
 
@@ -19,7 +19,7 @@ sudo apt install python3 libglib2.0-bin gir1.2-gstreamer-1.0 gstreamer1.0-plugin
   gstreamer1.0-plugins-good gir1.2-soup-3.0 gir1.2-secret-1 xdg-desktop-portal
 ```
 
-从 **Releases** 下载 `moassistant.shell-extension.zip` 和 `install.sh`，将两者放在同一目录，再以桌面用户身份运行安装脚本。
+从 **Releases** 下载 `mana.shell-extension.zip` 和 `install.sh`，将两者放在同一目录，再以桌面用户身份运行安装脚本。
 
 ```sh
 cd ~/Downloads
@@ -36,6 +36,10 @@ sh ./install.sh
 - 将鼠标停留在圆钮上或双击可打开输入菜单。可选择实时转写，或上传最大 25 MB 的本地音频或视频。实时模式定期向服务发送录音快照，结束后请求最终转写。
 - 文本方向由首个具有明确方向的字符决定。即使界面为英文，波斯语和阿拉伯语文本也从右边开始。
 
+## 顶栏控制
+
+通过 GNOME 顶栏中的 **Mana** 查看状态、选择音频来源、打开设置或访问项目官网和开发者主页。桌面设置可以分别控制悬浮圆钮和顶栏图标。琥珀色圆点表示有新版本，或已安装的更新将在重新登录后生效。
+
 ## 配置 OpenAI 兼容 API
 
 在**语音转文字**页面输入 API 基础地址，例如 `https://api.openai.com/v1` 或 `http://localhost:8000/v1`，也可以输入完整的 `…/audio/transcriptions` 端点。填写服务支持的模型名称，例如 `whisper-1`。如果服务需要 API 密钥，请一并填写。各服务的密钥会按服务来源独立存储在系统密钥环中。
@@ -43,6 +47,8 @@ sh ./install.sh
 语音语言留空时由服务自动识别，也可以指定 `zh`、`en`、`fa` 或 `ar`。语音语言和界面语言可独立选择。点击**保存服务设置**应用更改。
 
 服务需接受 `multipart/form-data` 格式的 `POST /audio/transcriptions` 请求。录音结束后，WAV 文件会发送到配置的服务，并在请求结束或取消后删除。录音最长为 90 秒。
+
+点击**测试连接**发送一秒合成音频，检查服务是否接受当前端点、模型和密钥。
 
 ## 自动更新
 
@@ -52,10 +58,6 @@ sh ./install.sh
 
 ## 悬浮圆钮未出现
 
-从 ZIP 安装后，请注销 GNOME 再登录。如果圆钮仍未出现，请在 **Extensions** 应用中确认扩展开关和 MoAssistant 都已启用。
+从 ZIP 安装后，请注销 GNOME 再登录。如果圆钮仍未出现，请在 **Extensions** 应用中确认扩展开关和 Mana 都已启用。
 
-```sh
-gnome-extensions info moassistant@moassistant.local
-```
-
-扩展运行时，`State` 显示为 `ACTIVE`。右键单击圆钮可打开设置。
+如果悬浮圆钮和顶栏图标均已隐藏，请从 Extensions 应用打开 Mana 设置。

@@ -13,9 +13,9 @@ output = Path('dist/site')
 downloads = output / 'downloads'
 downloads.mkdir(parents=True, exist_ok=True)
 metadata = json.loads(Path('metadata.json').read_text())
-for obsolete in downloads.glob('moassistant@*.shell-extension.zip'):
+for obsolete in list(downloads.glob('moassistant@*.shell-extension.zip')) + list(downloads.glob('moassistant.shell-extension.zip')):
     obsolete.unlink()
-for source in [Path('dist/moassistant.shell-extension.zip'), Path('install.sh')]:
+for source in [Path('dist/mana.shell-extension.zip'), Path('install.sh')]:
     shutil.copy2(source, downloads / source.name)
 for name in ['app.js', 'styles.css']:
     shutil.copy2(Path('docs') / name, output / name)

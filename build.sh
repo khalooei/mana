@@ -25,7 +25,7 @@ if repository:
         raise SystemExit('MOASSISTANT_REPOSITORY must be a GitHub owner/repo.')
     metadata['url'] = f'https://github.com/{repository}'
 
-shared = ['speech.js', 'recorder.js', 'file-picker.js', 'orb.js', 'i18n.js', 'stylesheet.css', 'LICENSE',
+shared = ['brand.js', 'panel.js', 'speech.js', 'recorder.js', 'file-picker.js', 'orb.js', 'i18n.js', 'stylesheet.css', 'LICENSE',
           'schemas/org.gnome.shell.extensions.moassistant.gschema.xml']
 sources = {name: name for name in shared}
 if store:
@@ -34,7 +34,7 @@ if store:
         'Record and transcribe speech from a floating orb on the GNOME desktop. '
         'Transcribe a local audio file or follow an interim transcript while you speak. '
         'Set an OpenAI-compatible endpoint, model, and optional API key in Preferences.\n\n'
-        'MoAssistant uses the microphone while recording and sends the recording to the configured service '
+        'Mana uses the microphone while recording and sends the recording to the configured service '
         'when recording finishes or at intervals in live mode. Selected files are sent to the same service. '
         'It writes the final transcript to the clipboard when copying is enabled '
         'or when you choose Copy transcript. Clipboard copying can be disabled in Preferences.\n\n'
@@ -46,12 +46,12 @@ if store:
     sources.update({'extension.js': 'extension.js', 'prefs.js': 'prefs.js'})
 else:
     sources.update({'extension.js': 'github/extension.js', 'prefs.js': 'github/prefs.js',
-                    'moassistant.js': 'extension.js', 'preferences.js': 'prefs.js',
+                    'mana.js': 'extension.js', 'preferences.js': 'prefs.js',
                     'updates.js': 'updates.js', 'update.py': 'update.py'})
 
 output = Path('dist')
 output.mkdir(exist_ok=True)
-artifact = output / ('moassistant-gnome-extensions.zip' if store else 'moassistant.shell-extension.zip')
+artifact = output / ('mana-gnome-extensions.zip' if store else 'mana.shell-extension.zip')
 with tempfile.TemporaryDirectory(dir=output) as staging:
     archive = Path(staging) / artifact.name
     with ZipFile(archive, 'w') as bundle:

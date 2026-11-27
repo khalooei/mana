@@ -48,7 +48,7 @@ function changeSecret(schema, attributes, key) {
         };
         if (key) {
             Secret.password_store(schema, attributes, Secret.COLLECTION_DEFAULT,
-                'MoAssistant API key', key, null, finish);
+                'Mana API key', key, null, finish);
         } else {
             Secret.password_clear(schema, attributes, null, finish);
         }
@@ -160,10 +160,13 @@ export async function transcribeRecording(path, configuration, cancellable) {
     const file = Gio.File.new_for_path(path);
     const [raw] = await asyncMethod(file, 'load_bytes', cancellable);
     const pcm = raw.get_data();
-    const size = pcm.length - pcm.length % 2;
-    if (size < SAMPLE_RATE / 5)
+    if (pcm.length < SAMPLE_RATE / 5)
         throw new LocalizedError('shortRecording');
+    return transcribe(wavBytes(pcm), 'recording.wav', 'audio/wav', configuration, cancellable);
+}
 
+function wavBytes(pcm) {
+    const size = pcm.length - pcm.length % 2;
     const wav = new Uint8Array(44 + size);
     const header = new DataView(wav.buffer);
     const writeTag = (offset, name) => wav.set(new TextEncoder().encode(name), offset);
@@ -180,7 +183,7 @@ export async function transcribeRecording(path, configuration, cancellable) {
     writeTag(36, 'data');
     header.setUint32(40, size, true);
     wav.set(pcm.subarray(0, size), 44);
-    return transcribe(new GLib.Bytes(wav), 'recording.wav', 'audio/wav', configuration, cancellable);
+    return new GLib.Bytes(wav);
 }
 
 export async function transcribeFile(uri, configuration, cancellable) {
@@ -238,6 +241,32 @@ async function transcribe(audio, name, type, configuration, cancellable) {
         key = '';
     }
 
+    const { response, status } = await requestTranscription(audio, name, type, configuration, key, cancellable, 60);
+    return responseText(response, status);
+}
+
+export async function testConnection(configuration, key, cancellable) {
+    const sample = new Uint8Array(SAMPLE_RATE * 2);
+    const samples = new DataView(sample.buffer);
+    for (let i = 0; i < SAMPLE_RATE; i++)
+        samples.setInt16(i * 2, Math.round(2500 * Math.sin(2 * Math.PI * 330 * i / SAMPLE_RATE)), true);
+    const { response, status, contentType } = await requestTranscription(wavBytes(sample), 'connection-test.wav',
+        'audio/wav', configuration, key, cancellable, 20);
+    if (status < 200 || status >= 300)
+        throw new LocalizedError('testServiceRejected', `HTTP ${status}`);
+    const text = new TextDecoder().decode(response.get_data()).trim();
+    if (contentType === 'text/plain' && !text.startsWith('<'))
+        return;
+    try {
+        if (typeof JSON.parse(text)?.text === 'string')
+            return;
+    } catch {
+        // A proxy error or login page can return HTTP 200 with an unrelated body.
+    }
+    throw new LocalizedError('testUnexpectedResponse');
+}
+
+async function requestTranscription(audio, name, type, configuration, key, cancellable, timeout) {
     const multipart = new Soup.Multipart('multipart/form-data');
     multipart.append_form_string('model', configuration.model);
     if (configuration.language)
@@ -252,7 +281,7 @@ async function transcribe(audio, name, type, configuration, cancellable) {
     if (key)
         message.get_request_headers().append('Authorization', `Bearer ${key}`);
 
-    const session = new Soup.Session({ timeout: 60 });
+    const session = new Soup.Session({ timeout });
     let response;
     try {
         response = await asyncMethod(session, 'send_and_read', message, GLib.PRIORITY_DEFAULT, cancellable);
@@ -261,5 +290,6 @@ async function transcribe(audio, name, type, configuration, cancellable) {
             throw error;
         throw new LocalizedError('networkFailed');
     }
-    return responseText(response, message.get_status());
+    const contentType = message.get_response_headers().get_one('Content-Type')?.split(';')[0].trim().toLowerCase();
+    return { response, status: message.get_status(), contentType };
 }

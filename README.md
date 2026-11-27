@@ -8,7 +8,7 @@ Developed by **Mohammad Khalooei**.
 
 ![Mana’s floating tool menu and text-to-speech panel](docs/preview.png)
 
-Click the floating orb to open its tools. Mana places the controls in the available space around the orb. Mana shows the result beside the orb and can copy it to your clipboard automatically. The glass-like orb keeps a soft halo at rest and moves more energetically while recording or transcribing. Drag it with the left mouse button to place it anywhere on your displays. Right-click it to open Preferences.
+Click the floating orb to open its tools. Mana places the controls in the available space around the orb. Mana shows the result beside the orb and can copy it to your clipboard automatically. The orb keeps a soft halo at rest, highlights on hover, and animates while recording or transcribing. Drag it with the left mouse button to place it anywhere on your displays. Right-click it to open Preferences.
 
 - **Choose your provider.** Configure any hosted or local OpenAI-compatible API that supports audio transcriptions.
 - **Choose your language.** The interface supports English, Persian, Arabic, and Simplified Chinese. Set the spoken language separately or leave it blank for provider-side detection.

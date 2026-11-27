@@ -82,13 +82,17 @@ export class SpeechCard {
             const { bytes, extension } = await synthesizeSpeech(this.text.trim(), this._getSettings(), request);
             if (this._request !== request)
                 return;
-            this._player?.destroy();
-            this._player = null;
-            this._player = createPlayback(bytes, extension, failed => {
+            const player = await createPlayback(bytes, extension, request, failed => {
                 this._playing = false;
                 this._status.text = this._t(failed ? 'playbackFailed' : 'speechReady');
                 this._refresh();
             });
+            if (this._request !== request) {
+                player.destroy();
+                return;
+            }
+            this._player?.destroy();
+            this._player = player;
             this._status.text = this._t('speechReady');
             this._play.show();
         } catch (error) {

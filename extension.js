@@ -65,6 +65,7 @@ export default class Mana extends Extension {
         this._aboutFeedback = null;
         this._aboutChecking = false;
         this._cardClosing = false;
+        this._cardLayoutSource = 0;
         this._detail = null;
         this._copied = false;
         this._animationTick = 0;
@@ -95,7 +96,7 @@ export default class Mana extends Extension {
             else if (!this._drag)
                 this._onOrbClick(!mouseButton);
         });
-        this._orbHoverSignal = this._orb.connect('notify::hover', () => { if (this._card) this._updateOrbHighlight(); });
+        this._orbHoverSignal = this._orb.connect('notify::hover', () => this._updateOrbHighlight());
         this._addDragGesture();
         this._orb.connect('key-press-event', (_actor, event) => this._escape(event));
 
@@ -153,38 +154,70 @@ export default class Mana extends Extension {
         this._drag = null;
         this._orbLayer.disconnect(this._orbLayerVisibilitySignal);
         this._orb.disconnect(this._orbHoverSignal);
-        this._radial.destroy();
-        this._speech.destroy();
-        this._card.destroy();
+        this._radial?.destroy();
+        this._destroyCard();
         this._visual.destroy();
         this._panel.destroy();
         this._orbLayer.destroy();
         this._card = this._orb = this._orbLayer = this._panel = this._settings = this._radial = this._speech = null;
     }
 
+    _destroyCard() {
+        if (this._cardLayoutSource) {
+            GLib.source_remove(this._cardLayoutSource);
+            this._cardLayoutSource = 0;
+        }
+        if (this._card) {
+            this._card.remove_all_transitions();
+            this._card.disconnect(this._cardHeightSignal);
+            // Resolve any pending allocation while the actor is still on the stage.
+            this._card.get_allocation_box();
+            this._card.hide();
+            Main.layoutManager.removeChrome(this._card);
+            this._speech?.destroy();
+            this._card.destroy();
+        }
+        this._aboutStatus = this._card = this._speech = null;
+        this._cardClosing = false;
+    }
+
     _loadInterface() {
-        const wasOpen = this._card?.visible;
+        const hadCard = !!this._card;
+        const wasOpen = this._card?.visible && !this._cardClosing;
         const resumeRadial = this._radial?.opened;
         const speechText = this._speech?.text ?? '';
         this._radial?.destroy();
         this._radial = null;
-        this._speech?.destroy();
-        this._card?.destroy();
-        this._aboutStatus = null;
-        this._cardClosing = false;
+        this._destroyCard();
         this._locale = localization(this._settings.get_string('interface-language'));
         this._panel.localize(this._locale.t);
         this._refreshUpdateBadge();
-        const modes = this._inputModes();
-        this._buildCard(modes, speechText);
-        this._radial = new RadialMenu(modes, this._locale.t, event => this._escape(event));
-        Main.layoutManager.addTopChrome(this._card);
-        this._card.connect('notify::height', () => this._place());
-        this._setState(this._state, this._detail);
+        if (hadCard) {
+            this._ensureCard(speechText);
+            this._setState(this._state, this._detail);
+        } else {
+            this._updateStatus();
+        }
         if (resumeRadial)
             this._openRadial();
         else if (wasOpen)
             this._showCard();
+    }
+
+    _ensureCard(speechText = '') {
+        if (this._card)
+            return;
+        this._buildCard(this._inputModes(), speechText);
+        Main.layoutManager.addTopChrome(this._card);
+        this._cardHeightSignal = this._card.connect('notify::height', card => {
+            if (!card.mapped || this._cardLayoutSource)
+                return;
+            this._cardLayoutSource = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+                this._cardLayoutSource = 0;
+                this._place();
+                return GLib.SOURCE_REMOVE;
+            });
+        });
     }
 
     _inputModes() {
@@ -392,26 +425,35 @@ export default class Mana extends Extension {
     }
 
     _showTool(state) {
-        this._radial.close();
+        this._radial?.close();
         this._setState(state);
         this._showCard();
     }
 
+    _updateStatus() {
+        const state = this._state;
+        const { title, icon, hint } = states[state];
+        this._orb.set_accessible_name(this._locale.t(hint));
+        this._orbIcon.icon_name = icon;
+        this._panel.setStatus(state === 'idle' ? 'panelReady' : title, icon,
+            state === 'recording' ? 'stop' : state === 'success' ? 'showTranscript' :
+                ['processing', 'selecting', 'error'].includes(state) ? 'showStatus' : 'chooseSource');
+        this._orb.set_style_class_name(`mana-orb mana-${state}`);
+        this._visual.setState(state === 'selecting' ? 'processing' :
+            ['choose', 'speech', 'usage', 'about'].includes(state) ? 'idle' : state);
+        this._updateOrbHighlight();
+    }
+
     _setState(state, detail = null) {
+        this._ensureCard();
         const { t } = this._locale;
         if (this._state === 'speech' && state !== 'speech')
             this._speech.suspend();
         this._state = state;
         this._detail = detail;
-        const { title, icon, hint } = states[state];
-        this._orb.set_accessible_name(t(hint));
-        this._orbIcon.icon_name = icon;
-        this._statusIcon.icon_name = icon;
-        this._title.text = t(title);
-        this._panel.setStatus(state === 'idle' ? 'panelReady' : title, icon,
-            state === 'recording' ? 'stop' : state === 'success' ? 'showTranscript' :
-                ['processing', 'selecting', 'error'].includes(state) ? 'showStatus' : 'chooseSource');
-        this._orb.set_style_class_name(`mana-orb mana-${state}`);
+        this._updateStatus();
+        this._statusIcon.icon_name = states[state].icon;
+        this._title.text = t(states[state].title);
         this._card.set_style_class_name(`mana-card mana-${state}`);
         this._primary.visible = !['choose', 'selecting', 'processing', 'speech', 'usage', 'about'].includes(state);
         this._secondary.visible = ['selecting', 'recording', 'processing', 'success'].includes(state);
@@ -426,9 +468,6 @@ export default class Mana extends Extension {
         this._secondary.label = t(state === 'success' ? 'newRecording' : 'cancel');
         this._wave.visible = state === 'recording';
         this._updateTranscript();
-        this._visual.setState(state === 'selecting' ? 'processing' :
-            ['choose', 'speech', 'usage', 'about'].includes(state) ? 'idle' : state);
-        this._updateOrbHighlight();
         this._refreshText();
         this._restartAnimation();
         this._place();
@@ -547,7 +586,7 @@ export default class Mana extends Extension {
     }
 
     _place() {
-        if (!this._card || !Main.layoutManager.primaryMonitor)
+        if (!Main.layoutManager.primaryMonitor)
             return;
         const [connector, relativeX, relativeY] = this._settings.get_value('floating-position').deepUnpack();
         const savedMonitor = connector ? global.backend.get_monitor_manager().get_monitor_for_connector(connector) : -1;
@@ -568,6 +607,8 @@ export default class Mana extends Extension {
         this._orbLayer.set_position(x, y);
         this._radial?.reposition(area, x + SIZE / 2, y + SIZE / 2);
 
+        if (!this._card?.visible)
+            return;
         const width = Math.min(350, Math.max(SIZE, area.width - MARGIN * 2));
         this._card.width = width;
         if (this._sourceMenu.visible) {
@@ -640,9 +681,9 @@ export default class Mana extends Extension {
     }
 
     _escape(event) {
-        if (event.get_key_symbol() !== Clutter.KEY_Escape || !(this._card.visible || this._radial.opened))
+        if (event.get_key_symbol() !== Clutter.KEY_Escape || !(this._card?.visible || this._radial?.opened))
             return Clutter.EVENT_PROPAGATE;
-        this._radial.close();
+        this._radial?.close();
         this._closeCard(true);
         if (this._orb.visible)
             this._orb.grab_key_focus();
@@ -702,8 +743,8 @@ export default class Mana extends Extension {
     _onOrbClick(focus) {
         if (this._job) {
             this._activateOrb();
-        } else if (this._radial.opened) {
-            this._radial.close();
+        } else if (this._radial?.opened) {
+            this._radial?.close();
         } else if (this._state === 'choose' && this._card.visible) {
             this._closeCard(true);
         } else {
@@ -713,6 +754,9 @@ export default class Mana extends Extension {
     }
 
     _openRadial(focus = false) {
+        if (!Main.layoutManager.primaryMonitor)
+            return;
+        this._radial ??= new RadialMenu(this._inputModes(), this._locale.t, event => this._escape(event));
         const area = Main.layoutManager.getWorkAreaForMonitor(this._orbMonitor);
         if (!this._radial.open(area, this._orbLayer.x + SIZE / 2, this._orbLayer.y + SIZE / 2, focus))
             this._showModes();
@@ -720,7 +764,7 @@ export default class Mana extends Extension {
 
     _showModes() {
         if (!this._job) {
-            this._radial.close();
+            this._radial?.close();
             this._setState('choose');
             this._showCard();
         }

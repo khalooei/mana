@@ -40,6 +40,7 @@ const strings = {
     invalidSpeechAudio: ['The service returned no supported WAV or MP3 audio.', 'سرویس فایل WAV یا MP3 معتبر برنگرداند.', 'لم تُرجع الخدمة صوت WAV أو MP3 صالحًا.', '服务未返回有效的 WAV 或 MP3 音频。'],
     invalidSpeechText: ['Enter up to 4,096 characters to generate audio.', 'برای ساخت صدا حداکثر ۴۰۹۶ نویسه وارد کن.', 'أدخل حتى 4096 حرفًا لتوليد الصوت.', '输入最多 4096 个字符以生成音频。'],
     invalidSpeechConfiguration: ['Set the speech model and voice in Preferences.', 'مدل متن به صدا و نام صدا را در تنظیمات وارد کن.', 'عيّن نموذج توليد الكلام والصوت في التفضيلات.', '请在设置中填写语音模型和声音。'],
+    transcriptTooLarge: ['The transcription response exceeds 1 MiB.', 'حجم پاسخ رونویسی از ۱ مِبی‌بایت بیشتر است.', 'يتجاوز رد التفريغ 1 ميبيبايت.', '转写响应超过 1 MiB。'],
     speechAudioTooLarge: ['The generated audio exceeds the size limit.', 'حجم صدای تولیدشده بیش از حد مجاز است.', 'تجاوز الصوت المولّد الحد المسموح به.', '生成的音频超过大小限制。'],
     speechModel: ['Speech synthesis model', 'مدل متن به صدا', 'نموذج توليد الكلام', '语音合成模型'],
     speechVoice: ['Speech synthesis voice', 'صدای گوینده', 'صوت توليد الكلام', '合成语音名称'],

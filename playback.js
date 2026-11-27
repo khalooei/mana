@@ -4,21 +4,25 @@ import Gst from 'gi://Gst?version=1.0';
 
 import { LocalizedError } from './i18n.js';
 
-export function createPlayback(bytes, extension, onEnd) {
-    if (!Gst.is_initialized())
-        Gst.init(null);
-    const pipeline = Gst.ElementFactory.make('playbin', null);
-    if (!pipeline)
-        throw new LocalizedError('playbackFailed');
+Gio._promisify(Gio.File.prototype, 'replace_contents_bytes_async', 'replace_contents_finish');
+
+export async function createPlayback(bytes, extension, cancellable, onEnd) {
     const dir = GLib.dir_make_tmp('mana-speech-XXXXXX');
     const path = GLib.build_filenamev([dir, `speech.${extension}`]);
     const clean = () => {
         GLib.unlink(path);
         GLib.rmdir(dir);
     };
+    const file = Gio.File.new_for_path(path);
+    let pipeline;
     try {
-        GLib.file_set_contents(path, bytes.get_data());
-        pipeline.uri = Gio.File.new_for_path(path).get_uri();
+        await file.replace_contents_bytes_async(bytes, null, false, Gio.FileCreateFlags.PRIVATE, cancellable);
+        if (!Gst.is_initialized())
+            Gst.init(null);
+        pipeline = Gst.ElementFactory.make('playbin', null);
+        if (!pipeline)
+            throw new LocalizedError('playbackFailed');
+        pipeline.uri = file.get_uri();
     } catch (error) {
         clean();
         throw error;

@@ -50,6 +50,7 @@ export class OrbVisual {
         this._phase = 0.9;
         this._lastFrame = 0;
         this._highlight = false;
+        this._active = false;
         this._settings = St.Settings.get();
         this._timeline = new Clutter.Timeline({ actor: this.actor, duration: 2000, repeat_count: -1 });
         const frame = this._timeline.connect('new-frame', () => this._animate());
@@ -66,10 +67,14 @@ export class OrbVisual {
 
     setState(state) {
         this._palette = palettes[state];
+        this._active = state === 'recording' || state === 'processing';
+        this._syncClock();
         this.actor.queue_repaint();
     }
 
     highlight(value) {
+        if (this._highlight === value)
+            return;
         this._highlight = value;
         this.actor.queue_repaint();
     }
@@ -79,20 +84,19 @@ export class OrbVisual {
     }
 
     _syncClock() {
-        const animate = this.actor.mapped && this._settings.enable_animations;
+        const animate = this._active && this.actor.mapped && this._settings.enable_animations;
         if (animate && !this._timeline.is_playing()) {
             this._lastFrame = GLib.get_monotonic_time();
             this._timeline.start();
-        } else if (!animate) {
+        } else if (!animate && this._timeline.is_playing()) {
             this._timeline.stop();
-            this.actor.queue_repaint();
         }
     }
 
     _animate() {
         const now = GLib.get_monotonic_time();
         const elapsed = now - this._lastFrame;
-        if (elapsed < (this._palette.energy >= 0.85 ? 14_000 : 25_000))
+        if (elapsed < 33_000)
             return;
         this._lastFrame = now;
         this._phase = (this._phase + Math.min(elapsed / 1e6, 0.065) * this._palette.speed) % (TAU * 20);

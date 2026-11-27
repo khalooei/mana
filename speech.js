@@ -8,6 +8,7 @@ import { audioFormats } from './file-picker.js';
 
 const MAX_FILE_SIZE = 25_000_000;
 const SAMPLE_RATE = 16_000;
+const MAX_TRANSCRIPT_BYTES = 1024 * 1024;
 const MAX_SPEECH_BYTES = 32 * 1024 * 1024;
 export const MAX_SPEECH_CHARACTERS = 4096;
 
@@ -295,10 +296,11 @@ async function requestTranscription(audio, name, type, configuration, key, cance
     const session = new Soup.Session({ timeout });
     let response;
     try {
-        response = await asyncMethod(session, 'send_and_read', message, GLib.PRIORITY_DEFAULT, cancellable);
+        const stream = await asyncMethod(session, 'send', message, GLib.PRIORITY_DEFAULT, cancellable);
         configuration.onRequest?.('transcription', audio.get_size());
+        response = await readBounded(stream, MAX_TRANSCRIPT_BYTES, 'transcriptTooLarge', cancellable);
     } catch (error) {
-        if (cancellable.is_cancelled())
+        if (cancellable.is_cancelled() || error instanceof LocalizedError)
             throw error;
         throw new LocalizedError('networkFailed');
     }

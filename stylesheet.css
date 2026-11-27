@@ -134,3 +134,44 @@
 .mana-panel-heading { font-weight: 700; }
 .mana-panel-status { color: #d6c7e4; }
 .mana-panel-update { color: #ffcb8f; font-weight: 700; }
+
+.mana-radial-tile { spacing: 3px; }
+.mana-radial-circle {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  background-gradient-direction: vertical;
+  background-gradient-start: #4c3a67;
+  background-gradient-end: #292139;
+  border: 1px solid #8872aa;
+  color: #f6eaff;
+  box-shadow: 0 5px 14px rgba(10, 6, 20, 0.58);
+}
+StButton:hover .mana-radial-circle, StButton:focus .mana-radial-circle {
+  background-gradient-start: #75558a;
+  background-gradient-end: #443059;
+  border-color: #e2bbff;
+}
+.mana-radial-caption {
+  background-color: #211a2e;
+  border-radius: 999px;
+  padding: 3px 6px;
+  color: #eee0ff;
+  font-size: 8.5pt;
+  font-weight: 650;
+}
+.mana-speech, .mana-tool { spacing: 9px; }
+.mana-speech-entry {
+  min-height: 74px;
+  max-height: 132px;
+  border-radius: 12px;
+  padding: 11px 13px;
+  border: 1px solid #59496c;
+  background-color: #181422;
+  color: #f5edff;
+}
+.mana-speech-entry:focus { border: 1px solid #be9ce5; }
+.mana-stat { border-radius: 10px; padding: 7px 11px; background-color: #30253d; spacing: 8px; }
+.mana-stat-label { color: #eee0ff; font-size: 9.75pt; }
+.mana-stat-value { color: #cdacf4; font-weight: 750; }
+.mana-about-author { color: #ede0ff; font-weight: 750; }

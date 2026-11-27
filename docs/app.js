@@ -4,7 +4,7 @@ const translations = {
   fa: {
     navFeatures: 'امکانات', navInstall: 'نصب', platform: 'GNOME Shell 50',
     headline: 'راحت حرف بزن.', headlineAccent: 'متنش را بگیر.',
-    heroDescription: 'دستیار صوتی شناور برای دسکتاپ GNOME. با یک کلیک ضبط کن و با مکث متن را بگیر. رونویسی زنده یا فایل صوتی را با سرویس دلخواهت به متن تبدیل کن.',
+    heroDescription: 'دستیار صوتی شناور برای دسکتاپ GNOME. دایره را باز کن و با سرویس دلخواهت دیکته کن، فایل را به متن تبدیل کن یا از متن صدا بساز.',
     download: 'دانلود برای GNOME', setup: 'راهنمای نصب', credit: 'توسعه‌دهنده: Mohammad Khalooei',
     preview: 'پیش‌نمایش تعاملی دایره', idle: 'آماده', recording: 'ضبط', transcribing: 'تبدیل به متن',
     floating: 'دایره را هر جا خواستی بگذار', floatingCopy: 'دایره را بین نمایشگرها جابه‌جا کن یا وضعیت و تنظیمات Mana را در نوار بالای GNOME ببین.',

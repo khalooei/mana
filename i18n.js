@@ -18,6 +18,40 @@ const strings = {
     silenceStops: ['Recording stops automatically after a pause.', 'ضبط پس از مکث خودکار پایان می‌یابد.', 'يتوقف التسجيل تلقائيًا بعد التوقف عن الكلام.', '说话停顿后会自动停止录音。'],
     liveDraft: ['Live draft · final text appears when recording ends', 'پیش‌نویس زنده · متن نهایی پس از پایان ضبط', 'مسودة مباشرة · يظهر النص النهائي بعد التسجيل', '实时草稿 · 录音结束后生成最终文本'],
     liveUnavailable: ['Live preview unavailable. Final transcription will still run.', 'پیش‌نمایش زنده در دسترس نیست. متن نهایی همچنان درخواست می‌شود.', 'المعاينة المباشرة غير متاحة. سيظل التفريغ النهائي جاريًا.', '实时预览不可用，录音结束后仍会转写。'],
+    radialLive: ['Live', 'زنده', 'مباشر', '实时'],
+    radialDictate: ['Dictate', 'ضبط هوشمند', 'إملاء', '听写'],
+    radialFile: ['Audio file', 'فایل صوتی', 'ملف صوتي', '音频文件'],
+    radialSpeech: ['Text to speech', 'متن به صدا', 'نص إلى كلام', '文字转语音'],
+    radialUsage: ['Usage', 'مصرف امروز', 'الاستخدام', '今日用量'],
+    radialAbout: ['About', 'درباره', 'حول', '关于'],
+    smartRecording: ['Smart dictation', 'ضبط هوشمند', 'الإملاء الذكي', '智能听写'],
+    smartTip: ['Record speech and finish after a pause', 'ضبط گفتار و پایان خودکار پس از مکث', 'سجّل الكلام وأنهِه بعد وقفة', '录音并在停顿后结束'],
+    manualRecording: ['Finish when you’re ready.', 'هر وقت آماده‌ای، پایان ضبط را بزن.', 'أنه التسجيل عندما تكون مستعدًا.', '准备好后结束录音。'],
+    speechPlaceholder: ['Type what Mana should read…', 'متنی که Mana باید بخواند…', 'اكتب ما تريد أن يقرأه Mana…', '输入要朗读的文字…'],
+    speechHint: ['Uses the voice and model in Preferences.', 'با صدا و مدل انتخاب‌شده در تنظیمات.', 'يستخدم الصوت والنموذج المحددين في التفضيلات.', '使用设置中的语音和模型。'],
+    generateSpeech: ['Generate audio', 'ساخت صدا', 'توليد الصوت', '生成音频'],
+    generatingSpeech: ['Generating audio…', 'در حال ساخت صدا…', 'جارٍ توليد الصوت…', '正在生成音频…'],
+    playSpeech: ['Play audio', 'پخش صدا', 'تشغيل الصوت', '播放音频'],
+    stopPlayback: ['Stop playback', 'توقف پخش', 'إيقاف التشغيل', '停止播放'],
+    playingSpeech: ['Playing generated audio…', 'در حال پخش صدای تولیدشده…', 'جارٍ تشغيل الصوت المولّد…', '正在播放生成的音频…'],
+    speechReady: ['Audio is ready to play.', 'صدا آمادهٔ پخش است.', 'الصوت جاهز للتشغيل.', '音频已就绪。'],
+    speechFailed: ['Could not generate audio.', 'ساخت صدا انجام نشد.', 'تعذّر توليد الصوت.', '无法生成音频。'],
+    playbackFailed: ['Could not play the audio response.', 'پخش صدای دریافتی ممکن نبود.', 'تعذّر تشغيل الصوت المستلَم.', '无法播放返回的音频。'],
+    invalidSpeechAudio: ['The service returned no supported WAV or MP3 audio.', 'سرویس فایل WAV یا MP3 معتبر برنگرداند.', 'لم تُرجع الخدمة صوت WAV أو MP3 صالحًا.', '服务未返回有效的 WAV 或 MP3 音频。'],
+    invalidSpeechText: ['Enter up to 4,096 characters to generate audio.', 'برای ساخت صدا حداکثر ۴۰۹۶ نویسه وارد کن.', 'أدخل حتى 4096 حرفًا لتوليد الصوت.', '输入最多 4096 个字符以生成音频。'],
+    invalidSpeechConfiguration: ['Set the speech model and voice in Preferences.', 'مدل متن به صدا و نام صدا را در تنظیمات وارد کن.', 'عيّن نموذج توليد الكلام والصوت في التفضيلات.', '请在设置中填写语音模型和声音。'],
+    speechAudioTooLarge: ['The generated audio exceeds the size limit.', 'حجم صدای تولیدشده بیش از حد مجاز است.', 'تجاوز الصوت المولّد الحد المسموح به.', '生成的音频超过大小限制。'],
+    speechModel: ['Speech synthesis model', 'مدل متن به صدا', 'نموذج توليد الكلام', '语音合成模型'],
+    speechVoice: ['Speech synthesis voice', 'صدای گوینده', 'صوت توليد الكلام', '合成语音名称'],
+    dailyUsage: ['Today’s usage', 'مصرف امروز', 'استخدام اليوم', '今日用量'],
+    usageTip: ['Local request totals · provider billing may differ', 'شمارش محلی درخواست‌ها · هزینه را سرویس تعیین می‌کند', 'إجمالي الطلبات محليًا · قد تختلف فاتورة المزوّد', '本地请求统计 · 服务商账单可能不同'],
+    usageTranscriptions: ['Transcription requests', 'درخواست‌های رونویسی', 'طلبات التفريغ', '转写请求'],
+    usageSpeech: ['Speech generation requests', 'درخواست‌های ساخت صدا', 'طلبات توليد الكلام', '语音生成请求'],
+    usageAudio: ['Audio sent', 'صدای ارسال‌شده', 'الصوت المرسَل', '已发送的音频'],
+    usageCharacters: ['Text characters sent', 'نویسه‌های ارسال‌شده', 'أحرف النص المرسَلة', '已发送的文字字符'],
+    manageUpdates: ['Open GNOME Extensions', 'باز کردن افزونه‌های GNOME', 'فتح امتدادات GNOME', '打开 GNOME 扩展'],
+    aboutDescription: ['A personal voice assistant for the GNOME desktop.', 'دستیار صوتی شخصی برای میزکار GNOME.', 'مساعد صوتي شخصي لسطح مكتب GNOME.', '适用于 GNOME 桌面的个人语音助手。'],
+    installedVersion: ['Installed version', 'نسخهٔ نصب‌شده', 'الإصدار المثبّت', '已安装版本'],
     panelReady: ['Ready', 'آماده', 'جاهز', '就绪'],
     showStatus: ['Show status', 'نمایش وضعیت', 'عرض الحالة', '查看状态'],
     showTranscript: ['Show transcript', 'نمایش متن', 'عرض النص', '查看转写文本'],
@@ -112,7 +146,7 @@ const strings = {
 export function localization(preferred) {
     const locale = (preferred === 'system' ? GLib.get_language_names()[0] : preferred).split(/[_\-.@]/)[0];
     const index = Math.max(0, interfaceLanguages.slice(1).indexOf(locale));
-    return { rtl: locale === 'fa' || locale === 'ar', t: key => strings[key]?.[index] ?? key };
+    return { locale: interfaceLanguages[index + 1], rtl: locale === 'fa' || locale === 'ar', t: key => strings[key]?.[index] ?? key };
 }
 
 export class LocalizedError extends Error {

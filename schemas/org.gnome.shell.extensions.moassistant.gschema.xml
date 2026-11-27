@@ -4,6 +4,9 @@
     <key name="endpoint" type="s"><default>'https://api.openai.com/v1'</default></key>
     <key name="model" type="s"><default>'whisper-1'</default></key>
     <key name="language" type="s"><default>''</default></key>
+    <key name="speech-model" type="s"><default>'tts-1'</default></key>
+    <key name="speech-voice" type="s"><default>'alloy'</default></key>
+    <key name="daily-usage" type="(stttt)"><default>('', 0, 0, 0, 0)</default></key>
     <key name="show-orb" type="b"><default>true</default></key>
     <key name="show-panel" type="b"><default>true</default></key>
     <key name="position" type="s"><default>'bottom-right'</default></key>

@@ -1,13 +1,13 @@
 {
   "uuid": "moassistant@moassistant.local",
   "name": "Mana",
-  "description": "A personal desktop assistant for voice dictation with any OpenAI-compatible transcription API.",
+  "description": "A floating GNOME assistant for dictation, text-to-speech, and audio-file transcription with OpenAI-compatible APIs.",
   "shell-version": [
     "50"
   ],
   "settings-schema": "org.gnome.shell.extensions.moassistant",
-  "version": 8,
+  "version": 9,
   "author": "Mohammad Khalooei",
-  "version-name": "1.5.0",
+  "version-name": "1.6.0",
   "url": "https://github.com/khalooei/mana"
 }

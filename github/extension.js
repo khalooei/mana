@@ -67,6 +67,41 @@ export default class GitHubExtension extends Mana {
         });
     }
 
+    async _runAboutUpdate() {
+        if (this._aboutChecking)
+            return;
+        const session = this._updateSession;
+        this._aboutChecking = true;
+        const feedback = (key, detail = '') => {
+            this._aboutFeedback = { key, detail };
+            this._refreshAbout();
+        };
+        feedback('checking');
+        try {
+            const repository = releaseRepository(this._settings, this.metadata);
+            const status = await checkForUpdates(this.dir, repository, Config.PACKAGE_VERSION.split('.')[0], event => {
+                if (this._updateSession !== session)
+                    return;
+                if (event.phase === 'downloading' && event.total > 0)
+                    feedback('downloadingUpdate', `${Math.min(100, Math.round(100 * event.received / event.total))}%`);
+                else if (event.phase === 'verifying')
+                    feedback('verifyingUpdate');
+                else if (event.phase === 'installing')
+                    feedback('installingUpdate');
+            });
+            if (this._updateSession !== session)
+                return;
+            if (status === 'updateInstalled' || status === 'upToDate')
+                this._syncInstalledVersion(status === 'upToDate');
+            feedback(status === 'upToDate' && this._updatePending ? 'updatePendingRestart' : status);
+        } finally {
+            if (this._updateSession === session) {
+                this._aboutChecking = false;
+                this._refreshAbout();
+            }
+        }
+    }
+
     _syncInstalledVersion(clearAvailability = false) {
         try {
             const [, bytes] = this.dir.get_child('metadata.json').load_contents(null);

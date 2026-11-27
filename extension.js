@@ -4,16 +4,20 @@ import GLib from 'gi://GLib';
 import Graphene from 'gi://Graphene';
 import Pango from 'gi://Pango';
 import St from 'gi://St';
+import Shell from 'gi://Shell';
 
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-import { PRODUCT } from './brand.js';
+import { DEVELOPER, PRODUCT, WEBSITE } from './brand.js';
+import { RadialMenu } from './radial.js';
+import { SpeechCard } from './speech-card.js';
+import { recordUsage, todayUsage } from './usage.js';
 import { ManaPanel } from './panel.js';
 import { pickAudioFile } from './file-picker.js';
 import { errorMessage, localization, LocalizedError } from './i18n.js';
 import { ORB_CANVAS, OrbVisual } from './orb.js';
 import { beginRecording } from './recorder.js';
-import { readConfiguration, transcribeFile, transcribeRecording } from './speech.js';
+import { readConfiguration, readSpeechConfiguration, transcribeFile, transcribeRecording } from './speech.js';
 
 const SIZE = 74;
 const MARGIN = 20;
@@ -21,11 +25,14 @@ const MAX_RECORDING = 90_000_000;
 const INITIAL_SILENCE = 8_000_000;
 const END_SILENCE = 1_600_000;
 const LIVE_INTERVAL = 3_000_000;
-const HOVER_DELAY = 950;
+
 
 const clamp = (value, lower, upper) => Math.min(Math.max(value, lower), Math.max(lower, upper));
 
 const states = {
+    speech: { title: 'radialSpeech', icon: 'audio-speakers-symbolic', hint: 'radialSpeech' },
+    usage: { title: 'dailyUsage', icon: 'view-list-ordered-symbolic', hint: 'dailyUsage' },
+    about: { title: 'radialAbout', icon: 'help-about-symbolic', hint: 'radialAbout' },
     choose: { title: 'chooseSource', icon: 'view-list-symbolic', hint: 'chooseSource' },
     selecting: { title: 'selectFile', icon: 'document-open-symbolic', hint: 'selectFile' },
     idle: { title: 'speechToText', icon: 'audio-input-microphone-symbolic', hint: 'start' },
@@ -53,8 +60,11 @@ export default class Mana extends Extension {
         this._state = 'idle';
         this._transcript = '';
         this._draft = '';
-        this._clickTimer = 0;
-        this._hoverTimer = 0;
+        this._radial = null;
+        this._speech = null;
+        this._aboutFeedback = null;
+        this._aboutChecking = false;
+        this._cardClosing = false;
         this._detail = null;
         this._copied = false;
         this._animationTick = 0;
@@ -83,9 +93,9 @@ export default class Mana extends Extension {
             if (mouseButton === 3)
                 this._openSettings();
             else if (!this._drag)
-                this._onOrbClick(mouseButton === 1);
+                this._onOrbClick(!mouseButton);
         });
-        this._orb.connect('notify::hover', () => this._onOrbHover());
+        this._orbHoverSignal = this._orb.connect('notify::hover', () => { if (this._card) this._updateOrbHighlight(); });
         this._addDragGesture();
         this._orb.connect('key-press-event', (_actor, event) => this._escape(event));
 
@@ -94,7 +104,7 @@ export default class Mana extends Extension {
         Main.layoutManager.addTopChrome(this._orbLayer, { trackFullscreen: true });
         this._orbLayerVisibilitySignal = this._orbLayer.connect('notify::visible', () => {
             if (!this._orbLayer.visible) {
-                this._clearGestureTimers();
+                this._radial?.close(false);
                 this._closeCard();
             }
         });
@@ -129,7 +139,7 @@ export default class Mana extends Extension {
     }
 
     disable() {
-        this._clearGestureTimers();
+        this._radial?.close(false);
         this._cancel();
         this._stopAnimation();
         this._settings.disconnect(this._positionSignal);
@@ -142,28 +152,53 @@ export default class Mana extends Extension {
         global.display.disconnect(this._workAreaSignal);
         this._drag = null;
         this._orbLayer.disconnect(this._orbLayerVisibilitySignal);
+        this._orb.disconnect(this._orbHoverSignal);
+        this._radial.destroy();
+        this._speech.destroy();
         this._card.destroy();
         this._visual.destroy();
         this._panel.destroy();
         this._orbLayer.destroy();
-        this._card = this._orb = this._orbLayer = this._panel = this._settings = null;
+        this._card = this._orb = this._orbLayer = this._panel = this._settings = this._radial = this._speech = null;
     }
 
     _loadInterface() {
         const wasOpen = this._card?.visible;
+        const resumeRadial = this._radial?.opened;
+        const speechText = this._speech?.text ?? '';
+        this._radial?.destroy();
+        this._radial = null;
+        this._speech?.destroy();
         this._card?.destroy();
+        this._aboutStatus = null;
+        this._cardClosing = false;
         this._locale = localization(this._settings.get_string('interface-language'));
         this._panel.localize(this._locale.t);
         this._refreshUpdateBadge();
-        this._buildCard();
+        const modes = this._inputModes();
+        this._buildCard(modes, speechText);
+        this._radial = new RadialMenu(modes, this._locale.t, event => this._escape(event));
         Main.layoutManager.addTopChrome(this._card);
         this._card.connect('notify::height', () => this._place());
         this._setState(this._state, this._detail);
-        if (wasOpen)
+        if (resumeRadial)
+            this._openRadial();
+        else if (wasOpen)
             this._showCard();
     }
 
-    _buildCard() {
+    _inputModes() {
+        return [
+            { icon: 'media-record-symbolic', title: 'radialLive', detail: 'liveTip', run: () => this._start(true) },
+            { icon: 'audio-input-microphone-symbolic', title: 'radialDictate', detail: 'smartTip', run: () => this._start() },
+            { icon: 'document-open-symbolic', title: 'radialFile', detail: 'uploadTip', run: () => this._upload() },
+            { icon: 'audio-speakers-symbolic', title: 'radialSpeech', detail: 'speechHint', run: () => this._showTool('speech') },
+            { icon: 'view-list-ordered-symbolic', title: 'radialUsage', run: () => this._showTool('usage') },
+            { icon: 'help-about-symbolic', title: 'radialAbout', run: () => this._showTool('about') },
+        ];
+    }
+
+    _buildCard(modes, speechText) {
         const { rtl, t } = this._locale;
         const leading = rtl ? Clutter.ActorAlign.END : Clutter.ActorAlign.START;
         const add = (box, children) => {
@@ -185,7 +220,7 @@ export default class Mana extends Extension {
         const settings = iconButton('emblem-system-symbolic', t('preferences'));
         settings.connect('clicked', () => this._openSettings());
         const close = iconButton('window-close-symbolic', t('close'));
-        close.connect('clicked', () => this._closeCard());
+        close.connect('clicked', () => this._closeCard(true));
         add(header, [brand, settings, close]);
         this._card.add_child(header);
 
@@ -204,23 +239,27 @@ export default class Mana extends Extension {
         this._description.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
         this._card.add_child(this._description);
 
-        this._sourceMenu = new St.BoxLayout({ orientation: Clutter.Orientation.VERTICAL,
-            style_class: 'mana-sources', visible: false });
+        this._sourceMenu = new St.ScrollView({ hscrollbar_policy: St.PolicyType.NEVER,
+            vscrollbar_policy: St.PolicyType.AUTOMATIC, overlay_scrollbars: true, visible: false });
+        const sources = new St.BoxLayout({ orientation: Clutter.Orientation.VERTICAL, style_class: 'mana-sources' });
+        this._sourceMenu.set_child(sources);
         const sourceButton = (icon, title, description, onClick) => {
             const copy = new St.BoxLayout({ orientation: Clutter.Orientation.VERTICAL, x_expand: true });
             copy.add_child(label(t(title), 'mana-source-title'));
-            copy.add_child(label(t(description), 'mana-source-caption'));
+            if (description)
+                copy.add_child(label(t(description), 'mana-source-caption'));
             const row = new St.BoxLayout({ style_class: 'mana-source-row' });
             add(row, [new St.Icon({ icon_name: icon, icon_size: 19, style_class: 'mana-source-icon',
                 y_align: Clutter.ActorAlign.CENTER }), copy]);
             const button = new St.Button({ child: row, style_class: 'mana-source', can_focus: true,
                 track_hover: true, accessible_name: t(title) });
             button.connect('clicked', onClick);
-            this._sourceMenu.add_child(button);
+            sources.add_child(button);
         };
-        sourceButton('audio-input-microphone-symbolic', 'liveTranscription', 'liveTip', () => this._start(true));
-        sourceButton('document-open-symbolic', 'uploadAudio', 'uploadTip', () => this._upload());
+        for (const { icon, title, detail, run } of modes)
+            sourceButton(icon, title, detail, run);
         this._card.add_child(this._sourceMenu);
+        this._buildTools(speechText);
 
         this._wave = new St.BoxLayout({
             style_class: 'mana-wave', x_align: Clutter.ActorAlign.CENTER, height: 24,
@@ -261,7 +300,7 @@ export default class Mana extends Extension {
             else if (this._state === 'recording')
                 this._stopRecording();
             else
-                this._start();
+                this._showModes();
         });
         this._secondary = new St.Button({
             style_class: 'mana-action mana-secondary', can_focus: true, track_hover: true,
@@ -270,14 +309,98 @@ export default class Mana extends Extension {
             if (this._job)
                 this._cancel();
             else
-                this._start();
+                this._showModes();
         });
         add(actions, [this._primary, this._secondary]);
         this._card.add_child(actions);
     }
 
+    _buildTools(speechText) {
+        const { t } = this._locale;
+        this._speech = new SpeechCard(t, () => this._serviceConfiguration(true), speechText);
+        this._card.add_child(this._speech.actor);
+        this._usageView = new St.BoxLayout({ orientation: Clutter.Orientation.VERTICAL, style_class: 'mana-tool', visible: false });
+        this._usageValues = ['usageTranscriptions', 'usageSpeech', 'usageAudio', 'usageCharacters'].map(key => {
+            const row = new St.BoxLayout({ style_class: 'mana-stat' });
+            const name = label(t(key), 'mana-stat-label');
+            name.x_expand = true;
+            const value = label('', 'mana-stat-value');
+            row.add_child(name);
+            row.add_child(value);
+            this._usageView.add_child(row);
+            return value;
+        });
+        this._card.add_child(this._usageView);
+
+        this._aboutView = new St.BoxLayout({ orientation: Clutter.Orientation.VERTICAL, style_class: 'mana-tool', visible: false });
+        this._aboutView.add_child(label(t('author'), 'mana-about-author'));
+        this._aboutView.add_child(label(`${t('installedVersion')} · ${this.metadata['version-name']}`, 'mana-description'));
+        this._aboutStatus = label('', 'mana-description');
+        this._aboutStatus.clutter_text.line_wrap = true;
+        this._aboutView.add_child(this._aboutStatus);
+        const action = (title, callback, primary = false) => {
+            const button = new St.Button({ label: t(title), can_focus: true, track_hover: true,
+                style_class: `mana-action ${primary ? 'mana-primary' : 'mana-secondary'}` });
+            button.connect('clicked', callback);
+            this._aboutView.add_child(button);
+            return button;
+        };
+        this._aboutUpdate = action(this._runAboutUpdate ? 'checkUpdates' : 'manageUpdates', () => {
+            if (this._runAboutUpdate)
+                this._runAboutUpdate();
+            else {
+                const app = Shell.AppSystem.get_default().lookup_app('org.gnome.Extensions.desktop') ??
+                    Shell.AppSystem.get_default().lookup_app('com.mattjakeman.ExtensionManager.desktop');
+                if (app)
+                    app.activate();
+                else
+                    Gio.AppInfo.launch_default_for_uri('https://extensions.gnome.org/', null);
+            }
+        }, true);
+        action('officialWebsite', () => Gio.AppInfo.launch_default_for_uri(WEBSITE, null));
+        action('developerWebsite', () => Gio.AppInfo.launch_default_for_uri(DEVELOPER, null));
+        this._card.add_child(this._aboutView);
+    }
+
+    _serviceConfiguration(speech = false) {
+        const settings = this._settings;
+        const configuration = speech ? readSpeechConfiguration(settings) : readConfiguration(settings);
+        return { ...configuration, onRequest: (type, amount) => recordUsage(settings, type, amount) };
+    }
+
+    _refreshUsage() {
+        const { numbers } = todayUsage(this._settings);
+        const locale = this._locale.locale;
+        const integer = new Intl.NumberFormat(locale);
+        const audio = new Intl.NumberFormat(locale, { style: 'unit', unit: numbers[2] < 1_000_000 ? 'kilobyte' : 'megabyte',
+            maximumFractionDigits: 1 }).format(numbers[2] / (numbers[2] < 1_000_000 ? 1_000 : 1_000_000));
+        const values = [integer.format(numbers[0]), integer.format(numbers[1]), audio, integer.format(numbers[3])];
+        this._usageValues.forEach((label, index) => { label.text = values[index]; });
+    }
+
+    _refreshAbout() {
+        if (!this._aboutStatus)
+            return;
+        const { t } = this._locale;
+        const status = this._updatePending ? 'updatePendingRestart' :
+            this._availableVersion || this._storeUpdate ? 'newVersion' : '';
+        const feedback = this._aboutFeedback;
+        this._aboutStatus.text = feedback ? `${t(feedback.key)}${feedback.detail ? ` · ${feedback.detail}` : ''}` : (status ? `${t(status)}${this._availableVersion ? ` · v${this._availableVersion}` : ''}` : '');
+        this._aboutStatus.visible = !!this._aboutStatus.text;
+        this._aboutUpdate.reactive = !this._aboutChecking;
+        this._aboutUpdate.can_focus = !this._aboutChecking;
+    }
+
+    _showTool(state) {
+        this._radial.close();
+        this._setState(state);
+        this._showCard();
+    }
+
     _setState(state, detail = null) {
         const { t } = this._locale;
+        if (this._state === 'speech' && state !== 'speech')
+            this._speech.suspend();
         this._state = state;
         this._detail = detail;
         const { title, icon, hint } = states[state];
@@ -290,13 +413,21 @@ export default class Mana extends Extension {
                 ['processing', 'selecting', 'error'].includes(state) ? 'showStatus' : 'chooseSource');
         this._orb.set_style_class_name(`mana-orb mana-${state}`);
         this._card.set_style_class_name(`mana-card mana-${state}`);
-        this._primary.visible = !['choose', 'selecting', 'processing'].includes(state);
+        this._primary.visible = !['choose', 'selecting', 'processing', 'speech', 'usage', 'about'].includes(state);
         this._secondary.visible = ['selecting', 'recording', 'processing', 'success'].includes(state);
         this._sourceMenu.visible = state === 'choose';
+        this._speech.actor.visible = state === 'speech';
+        this._usageView.visible = state === 'usage';
+        this._aboutView.visible = state === 'about';
+        if (state === 'usage')
+            this._refreshUsage();
+        if (state === 'about')
+            this._refreshAbout();
         this._secondary.label = t(state === 'success' ? 'newRecording' : 'cancel');
         this._wave.visible = state === 'recording';
         this._updateTranscript();
-        this._visual.setState(state === 'selecting' ? 'processing' : state === 'choose' ? 'idle' : state);
+        this._visual.setState(state === 'selecting' ? 'processing' :
+            ['choose', 'speech', 'usage', 'about'].includes(state) ? 'idle' : state);
         this._updateOrbHighlight();
         this._refreshText();
         this._restartAnimation();
@@ -331,6 +462,13 @@ export default class Mana extends Extension {
     _refreshText() {
         const { t } = this._locale;
         switch (this._state) {
+        case 'usage':
+            this._description.text = t('usageTip');
+            break;
+        case 'about':
+            this._description.text = t('aboutDescription');
+            break;
+        case 'speech':
         case 'choose':
         case 'selecting':
             this._description.text = '';
@@ -339,7 +477,7 @@ export default class Mana extends Extension {
             const seconds = Math.max(0, Math.floor((GLib.get_monotonic_time() - this._job.startedAt) / 1e6));
             const clock = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
             const hint = this._job.previewFailed ? 'liveUnavailable' : this._draft ? 'liveDraft' :
-                this._job.recording.activity.lastSpeechAt ? 'silenceStops' : 'waitingForVoice';
+                this._job.live ? 'manualRecording' : this._job.recording.activity.lastSpeechAt ? 'silenceStops' : 'waitingForVoice';
             this._description.text = `\u2066${clock}\u2069 · ${t(hint)}`;
             this._primary.label = t('stop');
             break;
@@ -365,7 +503,7 @@ export default class Mana extends Extension {
     _addDragGesture() {
         const pan = new Clutter.PanGesture({ required_button: 1, begin_threshold: 7 });
         pan.connect('recognize', () => {
-            this._clearGestureTimers();
+            this._radial?.close(false);
             this._drag = { originX: this._orbLayer.x, originY: this._orbLayer.y, x: this._orbLayer.x,
                 y: this._orbLayer.y, monitor: this._orbMonitor };
             this._orb.set_cursor_type(Clutter.CursorType.GRABBING);
@@ -428,9 +566,15 @@ export default class Mana extends Extension {
         const y = Math.round(clamp(desiredY, area.y, area.y + area.height - SIZE));
         this._orbMonitor = index;
         this._orbLayer.set_position(x, y);
+        this._radial?.reposition(area, x + SIZE / 2, y + SIZE / 2);
 
         const width = Math.min(350, Math.max(SIZE, area.width - MARGIN * 2));
         this._card.width = width;
+        if (this._sourceMenu.visible) {
+            const available = area.height - (anchoredToPanel ? 100 : 86);
+            const sources = this._sourceMenu.child.get_preferred_height(width)[1];
+            this._sourceMenu.height = Math.round(Math.min(sources, Math.max(40, available)));
+        }
         const height = this._card.get_preferred_height(width)[1];
         if (anchoredToPanel) {
             const panel = this._panel.button;
@@ -450,31 +594,56 @@ export default class Mana extends Extension {
     }
 
     _showCard() {
-        if (this._card.visible || !(this._orb.visible && this._orbLayer.visible) &&
+        if (this._card.visible && !this._cardClosing || !(this._orb.visible && this._orbLayer.visible) &&
             !this._settings.get_boolean('show-panel'))
             return;
+        this._card.remove_all_transitions();
+        this._cardClosing = false;
         this._card.show();
         this._place();
         this._card.opacity = 0;
+        this._card.set_pivot_point(0.5, 0.5);
+        this._card.set_scale(1, 1);
+        this._card.translation_x = 0;
         this._card.translation_y = this._cardAbove ? 7 : -7;
         this._card.ease({ opacity: 255, translation_y: 0, duration: 180, mode: Clutter.AnimationMode.EASE_OUT_CUBIC });
     }
 
-    _closeCard() {
+    _closeCard(animate = false) {
+        if (!this._card?.visible)
+            return;
+        if (this._state === 'speech')
+            this._speech.suspend();
         this._card.remove_all_transitions();
-        this._card.hide();
+        this._cardClosing = animate;
+        if (!animate) {
+            this._card.hide();
+            return;
+        }
+        const card = this._card;
+        const towardOrb = this._state === 'speech' && this._orb.visible && this._orbLayer.visible;
+        const offsetX = towardOrb ? this._orbLayer.x + SIZE / 2 - card.x - card.width / 2 : 0;
+        const offsetY = towardOrb ? this._orbLayer.y + SIZE / 2 - card.y - card.height / 2 :
+            this._cardAbove ? 12 : -12;
+        card.ease({ opacity: 0, translation_x: offsetX, translation_y: offsetY,
+            scale_x: towardOrb ? 0.18 : 1, scale_y: towardOrb ? 0.18 : 1,
+            duration: towardOrb ? 235 : 140, mode: Clutter.AnimationMode.EASE_IN_CUBIC, onComplete: () => {
+                this._cardClosing = false;
+                card.hide();
+            } });
     }
 
     _openSettings() {
-        this._clearGestureTimers();
+        this._radial?.close(false);
         this._closeCard();
         this.openPreferences();
     }
 
     _escape(event) {
-        if (event.get_key_symbol() !== Clutter.KEY_Escape || !this._card.visible)
+        if (event.get_key_symbol() !== Clutter.KEY_Escape || !(this._card.visible || this._radial.opened))
             return Clutter.EVENT_PROPAGATE;
-        this._closeCard();
+        this._radial.close();
+        this._closeCard(true);
         if (this._orb.visible)
             this._orb.grab_key_focus();
         else
@@ -488,7 +657,7 @@ export default class Mana extends Extension {
         this._orb.visible = orb;
         this._panel.setVisibility(orb, panel);
         if (!orb)
-            this._clearGestureTimers();
+            this._radial?.close(false);
         if (!orb && !panel)
             this._closeCard();
         this._place();
@@ -496,6 +665,7 @@ export default class Mana extends Extension {
 
     _refreshUpdateBadge() {
         this._panel.setUpdate(this._availableVersion, this._updatePending, this._storeUpdate);
+        this._refreshAbout();
     }
 
     _updateOrbHighlight() {
@@ -529,54 +699,28 @@ export default class Mana extends Extension {
         });
     }
 
-    _clearGestureTimers() {
-        for (const name of ['_clickTimer', '_hoverTimer']) {
-            if (this[name]) {
-                GLib.Source.remove(this[name]);
-                this[name] = 0;
-            }
+    _onOrbClick(focus) {
+        if (this._job) {
+            this._activateOrb();
+        } else if (this._radial.opened) {
+            this._radial.close();
+        } else if (this._state === 'choose' && this._card.visible) {
+            this._closeCard(true);
+        } else {
+            this._closeCard(true);
+            this._openRadial(focus);
         }
     }
 
-    _onOrbHover() {
-        if (!this._card)
-            return;
-        this._updateOrbHighlight();
-        if (this._hoverTimer) {
-            GLib.Source.remove(this._hoverTimer);
-            this._hoverTimer = 0;
-        }
-        if (!this._orb.hover || this._job || this._drag || this._clickTimer || this._card.visible)
-            return;
-        this._hoverTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, HOVER_DELAY, () => {
-            this._hoverTimer = 0;
-            if (this._orb.hover && !this._job && !this._drag && !this._card.visible)
-                this._showModes();
-            return GLib.SOURCE_REMOVE;
-        });
-    }
-
-    _onOrbClick(pointer) {
-        if (this._clickTimer) {
-            this._clearGestureTimers();
+    _openRadial(focus = false) {
+        const area = Main.layoutManager.getWorkAreaForMonitor(this._orbMonitor);
+        if (!this._radial.open(area, this._orbLayer.x + SIZE / 2, this._orbLayer.y + SIZE / 2, focus))
             this._showModes();
-            return;
-        }
-        this._clearGestureTimers();
-        if (this._job || !pointer) {
-            this._activateOrb();
-            return;
-        }
-        const interval = clamp(Clutter.Settings.get_default().double_click_time, 180, 550);
-        this._clickTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, interval, () => {
-            this._clickTimer = 0;
-            this._activateOrb();
-            return GLib.SOURCE_REMOVE;
-        });
     }
 
     _showModes() {
         if (!this._job) {
+            this._radial.close();
             this._setState('choose');
             this._showCard();
         }
@@ -592,16 +736,16 @@ export default class Mana extends Extension {
             else
                 this._showCard();
         } else {
-            this._start();
+            this._showModes();
         }
     }
 
     _start(live = false) {
         if (this._job)
             return;
-        this._clearGestureTimers();
+        this._radial?.close(false);
         try {
-            const configuration = readConfiguration(this._settings);
+            const configuration = this._serviceConfiguration();
             const recording = beginRecording();
             const startedAt = GLib.get_monotonic_time();
             const job = {
@@ -626,14 +770,14 @@ export default class Mana extends Extension {
         const now = GLib.get_monotonic_time();
         const elapsed = now - job.startedAt;
         const { lastSpeechAt } = job.recording.activity;
-        if (!lastSpeechAt && elapsed >= INITIAL_SILENCE) {
+        if (!job.live && !lastSpeechAt && elapsed >= INITIAL_SILENCE) {
             this._recordingTick = 0;
             this._cancel();
             this._setState('error', new LocalizedError('noVoice'));
             this._showCard();
             return GLib.SOURCE_REMOVE;
         }
-        if (elapsed >= MAX_RECORDING || (lastSpeechAt && now - lastSpeechAt >= END_SILENCE)) {
+        if (elapsed >= MAX_RECORDING || (!job.live && lastSpeechAt && now - lastSpeechAt >= END_SILENCE)) {
             this._recordingTick = 0;
             this._stopRecording();
             return GLib.SOURCE_REMOVE;
@@ -668,11 +812,11 @@ export default class Mana extends Extension {
     async _upload() {
         if (this._job)
             return;
-        this._clearGestureTimers();
+        this._radial?.close(false);
         const job = { cancellable: new Gio.Cancellable() };
         this._job = job;
         try {
-            const configuration = readConfiguration(this._settings);
+            const configuration = this._serviceConfiguration();
             this._draft = '';
             this._copied = false;
             this._setState('selecting');

@@ -64,6 +64,16 @@ export default class ManaPreferences extends ExtensionPreferences {
         diagnostics.add(testRow);
         servicePage.add(diagnostics);
 
+        const speechSettings = translated(new Adw.PreferencesGroup(), { title: 'radialSpeech' });
+        const speechEntries = [];
+        for (const [name, title] of [['speech-model', 'speechModel'], ['speech-voice', 'speechVoice']]) {
+            const row = translated(new Adw.EntryRow(), { title });
+            settings.bind(name, row, 'text', Gio.SettingsBindFlags.DEFAULT);
+            speechEntries.push(row);
+            speechSettings.add(row);
+        }
+        servicePage.add(speechSettings);
+
         const desktopPage = translated(new Adw.PreferencesPage({ icon_name: 'preferences-desktop-symbolic' }), { title: 'desktop' });
         const desktop = new Adw.PreferencesGroup();
         const position = translated(new Adw.ComboRow(), { title: 'orbPosition', subtitle: 'orbPositionTip' });
@@ -104,8 +114,8 @@ export default class ManaPreferences extends ExtensionPreferences {
         servicePage.add(about);
 
         const pages = [servicePage, desktopPage];
-        const widgets = [window, servicePage, overview, service, saveGroup, diagnostics, desktopPage, desktop, resetGroup, about];
-        const leftToRight = [endpoint, model, language, key];
+        const widgets = [window, servicePage, overview, service, saveGroup, diagnostics, speechSettings, desktopPage, desktop, resetGroup, about];
+        const leftToRight = [endpoint, model, language, key, ...speechEntries];
         this.addChannelPreferences?.({
             window, settings, pages, widgets, leftToRight, about, translated, translations,
             translate: key => locale.t(key), toast,

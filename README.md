@@ -6,9 +6,9 @@ Developed by **Mohammad Khalooei**.
 
 **English** · [فارسی](docs/README.fa.md) · [العربية](docs/README.ar.md) · [简体中文](docs/README.zh-CN.md)
 
-![Mana’s GNOME top-bar controls, a Persian transcript, and the connection check](docs/preview.png)
+![Mana’s floating tool menu and text-to-speech panel](docs/preview.png)
 
-Click the floating orb to record. Mana transcribes when you pause or click again. Mana shows the result beside the orb and can copy it to your clipboard automatically. The glass-like orb keeps a soft halo at rest and moves more energetically while recording or transcribing. Drag it with the left mouse button to place it anywhere on your displays. Right-click it to open Preferences.
+Click the floating orb to open its tools. Mana places the controls in the available space around the orb. Mana shows the result beside the orb and can copy it to your clipboard automatically. The glass-like orb keeps a soft halo at rest and moves more energetically while recording or transcribing. Drag it with the left mouse button to place it anywhere on your displays. Right-click it to open Preferences.
 
 - **Choose your provider.** Configure any hosted or local OpenAI-compatible API that supports audio transcriptions.
 - **Choose your language.** The interface supports English, Persian, Arabic, and Simplified Chinese. Set the spoken language separately or leave it blank for provider-side detection.
@@ -34,11 +34,16 @@ The installer registers Mana in your enabled extensions. After a first ZIP insta
 
 If you are upgrading from 1.3.0 or earlier, run the current installer once to switch to the new extension identifier. Your saved settings and API key carry over.
 
-## Dictate or transcribe a file
+## Choose an input or tool
 
-- Click the orb to record. The popup displays the final text after about 1.6 seconds of silence following speech. Click again to finish sooner. If no speech is detected within eight seconds, the recording ends without sending audio.
-- Hover over the orb or double-click it to open the source menu. Choose **Live transcription** for an interim transcript while you speak, or **Upload an audio file** to transcribe a local audio or video file up to 25 MB.
-- The first strong character determines the direction of the transcript. Persian and Arabic start on the right, regardless of the interface language. Live previews send periodic audio snapshots to your provider and a final request when recording finishes.
+- **Live** shows a draft while you speak and finishes when you stop it, up to the 90-second recording limit. It sends periodic audio snapshots and a final transcription request.
+- **Dictate** ends after about 1.6 seconds of silence following speech. After eight seconds without detected speech, it ends without sending audio.
+- **Audio file** transcribes a supported local file up to 25 MB.
+- **Text to speech** sends the entered text to your provider’s `/audio/speech` endpoint and plays the audio on demand. Configure the synthesis model and voice in Preferences. Closing the card stops playback and keeps the draft available for the current session.
+- **Usage** shows the day’s local transcription requests, synthesis requests, audio volume and text characters. Your provider determines billing.
+- **About** shows the installed version, update status, and project links. The GitHub build can check and install a newer release from this panel.
+
+The first strong character sets transcript direction, so Persian and Arabic start on the right in English and other interfaces.
 
 ## Desktop controls
 

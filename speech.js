@@ -8,6 +8,8 @@ import { audioFormats } from './file-picker.js';
 
 const MAX_FILE_SIZE = 25_000_000;
 const SAMPLE_RATE = 16_000;
+const MAX_SPEECH_BYTES = 32 * 1024 * 1024;
+export const MAX_SPEECH_CHARACTERS = 4096;
 
 function legacySchema() {
     return new Secret.Schema('org.gnome.shell.extensions.moassistant', Secret.SchemaFlags.NONE,
@@ -106,14 +108,13 @@ export function validateConfiguration(endpoint, model, language) {
     let path = uri.get_path().replace(/\/+$/, '');
     if (!path)
         path = '/v1';
-    if (!path.endsWith('/audio/transcriptions'))
-        path += '/audio/transcriptions';
+    path = path.replace(/\/audio\/(?:transcriptions|speech)$/, '');
 
     const port = uri.get_port() === -1 ? (uri.get_scheme() === 'https' ? 443 : 80) : uri.get_port();
     const origin = GLib.Uri.build(GLib.UriFlags.ENCODED, uri.get_scheme(), null,
         uri.get_host().toLowerCase(), port, '', null, null).to_string();
-    const url = GLib.Uri.build(GLib.UriFlags.ENCODED, uri.get_scheme(), null,
-        uri.get_host(), uri.get_port(), path, uri.get_query(), null).to_string();
+    const endpointFor = operation => GLib.Uri.build(GLib.UriFlags.ENCODED, uri.get_scheme(), null,
+        uri.get_host(), uri.get_port(), `${path}/audio/${operation}`, uri.get_query(), null).to_string();
     model = model.trim();
     if (!model)
         throw new LocalizedError('invalidModel');
@@ -121,7 +122,7 @@ export function validateConfiguration(endpoint, model, language) {
     if (language && !/^[a-z]{2}$/.test(language))
         throw new LocalizedError('invalidLanguage');
 
-    return { url, origin, model, language };
+    return { url: endpointFor('transcriptions'), speechUrl: endpointFor('speech'), origin, model, language };
 }
 
 function responseText(body, status) {
@@ -201,11 +202,18 @@ export async function transcribeFile(uri, configuration, cancellable) {
         throw new LocalizedError('fileTooLarge');
 
     const stream = await asyncMethod(file, 'read', GLib.PRIORITY_DEFAULT, cancellable);
+    const audio = await readBounded(stream, MAX_FILE_SIZE, 'fileTooLarge', cancellable);
+    if (!audio.get_size())
+        throw new LocalizedError('unsupportedFile');
+    return transcribe(audio, `upload.${extension}`, type, configuration, cancellable);
+}
+
+async function readBounded(stream, limit, errorKey, cancellable) {
     const chunks = [];
     let size = 0;
     try {
-        while (size <= MAX_FILE_SIZE) {
-            const bytes = await asyncMethod(stream, 'read_bytes', Math.min(256 * 1024, MAX_FILE_SIZE + 1 - size),
+        while (size <= limit) {
+            const bytes = await asyncMethod(stream, 'read_bytes', Math.min(256 * 1024, limit + 1 - size),
                 GLib.PRIORITY_DEFAULT, cancellable);
             if (!bytes.get_size())
                 break;
@@ -215,20 +223,18 @@ export async function transcribeFile(uri, configuration, cancellable) {
     } finally {
         await asyncMethod(stream, 'close', GLib.PRIORITY_DEFAULT, null);
     }
-    if (size > MAX_FILE_SIZE)
-        throw new LocalizedError('fileTooLarge');
-    if (!size)
-        throw new LocalizedError('unsupportedFile');
+    if (size > limit)
+        throw new LocalizedError(errorKey);
     const audio = new Uint8Array(size);
     let offset = 0;
     for (const chunk of chunks) {
         audio.set(chunk, offset);
         offset += chunk.length;
     }
-    return transcribe(new GLib.Bytes(audio), `upload.${extension}`, type, configuration, cancellable);
+    return new GLib.Bytes(audio);
 }
 
-async function transcribe(audio, name, type, configuration, cancellable) {
+async function providerKey(configuration, cancellable) {
     let key;
     try {
         key = await lookupKey(configuration.origin, configuration.legacyOrigin, cancellable);
@@ -241,6 +247,11 @@ async function transcribe(audio, name, type, configuration, cancellable) {
         key = '';
     }
 
+    return key;
+}
+
+async function transcribe(audio, name, type, configuration, cancellable) {
+    const key = await providerKey(configuration, cancellable);
     const { response, status } = await requestTranscription(audio, name, type, configuration, key, cancellable, 60);
     return responseText(response, status);
 }
@@ -285,6 +296,7 @@ async function requestTranscription(audio, name, type, configuration, key, cance
     let response;
     try {
         response = await asyncMethod(session, 'send_and_read', message, GLib.PRIORITY_DEFAULT, cancellable);
+        configuration.onRequest?.('transcription', audio.get_size());
     } catch (error) {
         if (cancellable.is_cancelled())
             throw error;
@@ -292,4 +304,55 @@ async function requestTranscription(audio, name, type, configuration, key, cance
     }
     const contentType = message.get_response_headers().get_one('Content-Type')?.split(';')[0].trim().toLowerCase();
     return { response, status: message.get_status(), contentType };
+}
+
+export function readSpeechConfiguration(settings) {
+    const model = settings.get_string('speech-model').trim();
+    const voice = settings.get_string('speech-voice').trim();
+    if (!model || !voice)
+        throw new LocalizedError('invalidSpeechConfiguration');
+    const configuration = validateConfiguration(settings.get_string('endpoint'), model, '');
+    return { ...configuration, voice, legacyOrigin: bindLegacyKey(settings) };
+}
+
+export async function synthesizeSpeech(input, configuration, cancellable) {
+    const characters = [...input].length;
+    if (!input.trim() || characters > MAX_SPEECH_CHARACTERS)
+        throw new LocalizedError('invalidSpeechText');
+    const key = await providerKey(configuration, cancellable);
+    const message = Soup.Message.new('POST', configuration.speechUrl);
+    if (!message)
+        throw new LocalizedError('invalidEndpoint');
+    message.add_flags(Soup.MessageFlags.NO_REDIRECT);
+    message.get_request_headers().append('Accept', 'audio/wav, audio/mpeg');
+    if (key)
+        message.get_request_headers().append('Authorization', `Bearer ${key}`);
+    const request = JSON.stringify({ model: configuration.model, voice: configuration.voice,
+        input, response_format: 'wav' });
+    message.set_request_body_from_bytes('application/json', new GLib.Bytes(new TextEncoder().encode(request)));
+
+    const session = new Soup.Session({ timeout: 60 });
+    let stream;
+    try {
+        stream = await asyncMethod(session, 'send', message, GLib.PRIORITY_DEFAULT, cancellable);
+        configuration.onRequest?.('speech', characters);
+    } catch (error) {
+        if (cancellable.is_cancelled())
+            throw error;
+        throw new LocalizedError('networkFailed');
+    }
+    const status = message.get_status();
+    if (status < 200 || status >= 300) {
+        await asyncMethod(stream, 'close', GLib.PRIORITY_DEFAULT, null);
+        throw new LocalizedError('serviceFailed', `HTTP ${status}`);
+    }
+    const bytes = await readBounded(stream, MAX_SPEECH_BYTES, 'speechAudioTooLarge', cancellable);
+    const audio = bytes.get_data();
+    const header = audio.subarray(0, 12);
+    const decoder = new TextDecoder();
+    if (decoder.decode(header.subarray(0, 4)) === 'RIFF' && decoder.decode(header.subarray(8)) === 'WAVE')
+        return { bytes, extension: 'wav' };
+    if (decoder.decode(header.subarray(0, 3)) === 'ID3' || (header[0] === 0xff && (header[1] & 0xe0) === 0xe0))
+        return { bytes, extension: 'mp3' };
+    throw new LocalizedError('invalidSpeechAudio');
 }

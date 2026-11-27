@@ -25,17 +25,17 @@ if repository:
         raise SystemExit('MOASSISTANT_REPOSITORY must be a GitHub owner/repo.')
     metadata['url'] = f'https://github.com/{repository}'
 
-shared = ['brand.js', 'panel.js', 'speech.js', 'recorder.js', 'file-picker.js', 'orb.js', 'i18n.js', 'stylesheet.css', 'LICENSE',
+shared = ['brand.js', 'panel.js', 'radial.js', 'speech-card.js', 'playback.js', 'usage.js', 'speech.js', 'recorder.js', 'file-picker.js', 'orb.js', 'i18n.js', 'stylesheet.css', 'LICENSE',
           'schemas/org.gnome.shell.extensions.moassistant.gschema.xml']
 sources = {name: name for name in shared}
 if store:
     metadata['uuid'] = 'moassistant@khalooei.github.io'
     metadata['description'] = (
         'Record and transcribe speech from a floating orb on the GNOME desktop. '
-        'Transcribe a local audio file or follow an interim transcript while you speak. '
+        'Transcribe a local audio file, follow an interim transcript, or generate speech from text. '
         'Set an OpenAI-compatible endpoint, model, and optional API key in Preferences.\n\n'
         'Mana uses the microphone while recording and sends the recording to the configured service '
-        'when recording finishes or at intervals in live mode. Selected files are sent to the same service. '
+        'when recording finishes or at intervals in live mode. Selected files and text submitted for speech synthesis are sent to the same service. '
         'It writes the final transcript to the clipboard when copying is enabled '
         'or when you choose Copy transcript. Clipboard copying can be disabled in Preferences.\n\n'
         'Requires GStreamer audio plugins, GStreamer introspection bindings, libsoup 3, and libsecret.'

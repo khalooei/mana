@@ -4,17 +4,21 @@ import Secret from 'gi://Secret?version=1';
 import Soup from 'gi://Soup?version=3.0';
 
 import { LocalizedError } from './i18n.js';
+import { audioFormats } from './file-picker.js';
 
-Gio._promisify(Gio.Subprocess.prototype, 'wait_async');
-Gio._promisify(Gio.File.prototype, 'load_bytes_async');
-Gio._promisify(Soup.Session.prototype, 'send_and_read_async');
+const MAX_FILE_SIZE = 25_000_000;
+const SAMPLE_RATE = 16_000;
 
-const legacySchema = new Secret.Schema(
-    'org.gnome.shell.extensions.moassistant', Secret.SchemaFlags.NONE,
-    { purpose: Secret.SchemaAttributeType.STRING });
-const providerSchema = new Secret.Schema(
-    'org.gnome.shell.extensions.moassistant.provider', Secret.SchemaFlags.NONE,
-    { origin: Secret.SchemaAttributeType.STRING });
+function legacySchema() {
+    return new Secret.Schema('org.gnome.shell.extensions.moassistant', Secret.SchemaFlags.NONE,
+        { purpose: Secret.SchemaAttributeType.STRING });
+}
+
+function providerSchema() {
+    return new Secret.Schema('org.gnome.shell.extensions.moassistant.provider', Secret.SchemaFlags.NONE,
+        { origin: Secret.SchemaAttributeType.STRING });
+}
+
 const legacyAttributes = { purpose: 'transcription' };
 
 function lookupSecret(schema, attributes, cancellable) {
@@ -52,19 +56,19 @@ function changeSecret(schema, attributes, key) {
 }
 
 export async function lookupKey(origin, legacyOrigin, cancellable = null) {
-    const key = await lookupSecret(providerSchema, { origin }, cancellable);
+    const key = await lookupSecret(providerSchema(), { origin }, cancellable);
     if (key === null && origin === legacyOrigin)
-        return (await lookupSecret(legacySchema, legacyAttributes, cancellable)) ?? '';
+        return (await lookupSecret(legacySchema(), legacyAttributes, cancellable)) ?? '';
     return key ?? '';
 }
 
 export async function saveKey(origin, legacyOrigin, key) {
     if (key)
-        await changeSecret(providerSchema, { origin }, key);
+        await changeSecret(providerSchema(), { origin }, key);
     if (origin === legacyOrigin)
-        await changeSecret(legacySchema, legacyAttributes, '');
+        await changeSecret(legacySchema(), legacyAttributes, '');
     if (!key)
-        await changeSecret(providerSchema, { origin }, '');
+        await changeSecret(providerSchema(), { origin }, '');
 }
 
 export function bindLegacyKey(settings) {
@@ -120,35 +124,6 @@ export function validateConfiguration(endpoint, model, language) {
     return { url, origin, model, language };
 }
 
-export function beginRecording() {
-    const executable = GLib.find_program_in_path('gst-launch-1.0');
-    if (!executable)
-        throw new LocalizedError('missingRecorder');
-
-    const directory = GLib.dir_make_tmp('moassistant-XXXXXX');
-    const path = GLib.build_filenamev([directory, 'recording.wav']);
-    const clean = () => {
-        GLib.unlink(path);
-        GLib.rmdir(directory);
-    };
-
-    try {
-        const process = Gio.Subprocess.new([
-            executable, '-q', '-e', 'autoaudiosrc', '!', 'audioconvert', '!',
-            'audioresample', '!', 'audio/x-raw,format=S16LE,rate=16000,channels=1',
-            '!', 'wavenc', '!', 'filesink', `location=${path}`,
-        ], Gio.SubprocessFlags.STDERR_SILENCE | Gio.SubprocessFlags.STDOUT_SILENCE);
-        const finished = process.wait_async(null).then(() => {
-            if (!process.get_successful())
-                throw new LocalizedError('recorderFailed');
-        });
-        return { process, finished, path, clean };
-    } catch (error) {
-        clean();
-        throw error;
-    }
-}
-
 function responseText(body, status) {
     const raw = new TextDecoder().decode(body.get_data()).trim();
     let parsed;
@@ -169,11 +144,88 @@ function responseText(body, status) {
     throw new LocalizedError('noTranscript');
 }
 
-export async function transcribe(path, configuration, cancellable) {
-    const [audio] = await Gio.File.new_for_path(path).load_bytes_async(cancellable);
-    if (audio.get_size() < 3244)
+function asyncMethod(object, method, ...args) {
+    return new Promise((resolve, reject) => {
+        object[`${method}_async`](...args, (_object, result) => {
+            try {
+                resolve(object[`${method}_finish`](result));
+            } catch (error) {
+                reject(error);
+            }
+        });
+    });
+}
+
+export async function transcribeRecording(path, configuration, cancellable) {
+    const file = Gio.File.new_for_path(path);
+    const [raw] = await asyncMethod(file, 'load_bytes', cancellable);
+    const pcm = raw.get_data();
+    const size = pcm.length - pcm.length % 2;
+    if (size < SAMPLE_RATE / 5)
         throw new LocalizedError('shortRecording');
 
+    const wav = new Uint8Array(44 + size);
+    const header = new DataView(wav.buffer);
+    const writeTag = (offset, name) => wav.set(new TextEncoder().encode(name), offset);
+    writeTag(0, 'RIFF');
+    header.setUint32(4, 36 + size, true);
+    writeTag(8, 'WAVEfmt ');
+    header.setUint32(16, 16, true);
+    header.setUint16(20, 1, true);
+    header.setUint16(22, 1, true);
+    header.setUint32(24, SAMPLE_RATE, true);
+    header.setUint32(28, SAMPLE_RATE * 2, true);
+    header.setUint16(32, 2, true);
+    header.setUint16(34, 16, true);
+    writeTag(36, 'data');
+    header.setUint32(40, size, true);
+    wav.set(pcm.subarray(0, size), 44);
+    return transcribe(new GLib.Bytes(wav), 'recording.wav', 'audio/wav', configuration, cancellable);
+}
+
+export async function transcribeFile(uri, configuration, cancellable) {
+    const file = Gio.File.new_for_uri(uri);
+    const extension = file.get_basename()?.match(/\.([a-z0-9]+)$/i)?.[1].toLowerCase();
+    const type = Object.hasOwn(audioFormats, extension) ? audioFormats[extension] : null;
+    if (!file.is_native() || !type)
+        throw new LocalizedError('unsupportedFile');
+
+    const info = await asyncMethod(file, 'query_info', 'standard::type,standard::size',
+        Gio.FileQueryInfoFlags.NONE, GLib.PRIORITY_DEFAULT, cancellable);
+    if (info.get_file_type() !== Gio.FileType.REGULAR || !info.get_size())
+        throw new LocalizedError('unsupportedFile');
+    if (info.get_size() > MAX_FILE_SIZE)
+        throw new LocalizedError('fileTooLarge');
+
+    const stream = await asyncMethod(file, 'read', GLib.PRIORITY_DEFAULT, cancellable);
+    const chunks = [];
+    let size = 0;
+    try {
+        while (size <= MAX_FILE_SIZE) {
+            const bytes = await asyncMethod(stream, 'read_bytes', Math.min(256 * 1024, MAX_FILE_SIZE + 1 - size),
+                GLib.PRIORITY_DEFAULT, cancellable);
+            if (!bytes.get_size())
+                break;
+            chunks.push(bytes.get_data());
+            size += bytes.get_size();
+        }
+    } finally {
+        await asyncMethod(stream, 'close', GLib.PRIORITY_DEFAULT, null);
+    }
+    if (size > MAX_FILE_SIZE)
+        throw new LocalizedError('fileTooLarge');
+    if (!size)
+        throw new LocalizedError('unsupportedFile');
+    const audio = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) {
+        audio.set(chunk, offset);
+        offset += chunk.length;
+    }
+    return transcribe(new GLib.Bytes(audio), `upload.${extension}`, type, configuration, cancellable);
+}
+
+async function transcribe(audio, name, type, configuration, cancellable) {
     let key;
     try {
         key = await lookupKey(configuration.origin, configuration.legacyOrigin, cancellable);
@@ -190,7 +242,7 @@ export async function transcribe(path, configuration, cancellable) {
     multipart.append_form_string('model', configuration.model);
     if (configuration.language)
         multipart.append_form_string('language', configuration.language);
-    multipart.append_form_file('file', 'recording.wav', 'audio/wav', audio);
+    multipart.append_form_file('file', name, type, audio);
 
     const message = Soup.Message.new_from_multipart(configuration.url, multipart);
     if (!message)
@@ -203,7 +255,7 @@ export async function transcribe(path, configuration, cancellable) {
     const session = new Soup.Session({ timeout: 60 });
     let response;
     try {
-        response = await session.send_and_read_async(message, GLib.PRIORITY_DEFAULT, cancellable);
+        response = await asyncMethod(session, 'send_and_read', message, GLib.PRIORITY_DEFAULT, cancellable);
     } catch (error) {
         if (cancellable.is_cancelled())
             throw error;

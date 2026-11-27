@@ -16,8 +16,8 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from zipfile import BadZipFile, ZipFile
 
-UUID = 'moassistant@yasP.local'
-ASSET = f'{UUID}.shell-extension.zip'
+UUID = 'moassistant@moassistant.local'
+ASSET = 'moassistant.shell-extension.zip'
 REPOSITORY = re.compile(r'[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}')
 TAG = re.compile(r'v[0-9]+\.[0-9]+\.[0-9]+')
 MAX_DOWNLOAD = 4 * 1024 * 1024
@@ -35,13 +35,38 @@ class GitHubRedirects(HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def get(url, accept):
+def open_url(url, accept):
     request = Request(url, headers={'Accept': accept, 'User-Agent': 'MoAssistant-Updater/1'})
-    with build_opener(GitHubRedirects()).open(request, timeout=15) as response:
+    return build_opener(GitHubRedirects()).open(request, timeout=15)
+
+
+def get(url, accept):
+    with open_url(url, accept) as response:
         data = response.read(MAX_DOWNLOAD + 1)
     if len(data) > MAX_DOWNLOAD:
         raise ValueError('GitHub response exceeded size limit')
     return data
+
+
+def download(url, total, progress):
+    payload = bytearray()
+    progress('downloading', 0, total)
+    with open_url(url, 'application/octet-stream') as response:
+        while len(payload) <= total:
+            chunk = response.read1(min(8_192, total + 1 - len(payload)))
+            if not chunk:
+                break
+            payload.extend(chunk)
+            progress('downloading', min(len(payload), total), total)
+    return payload
+
+
+def no_progress(_phase, _received=0, _total=0):
+    pass
+
+
+def print_progress(phase, received=0, total=0):
+    print(f'progress {phase} {received} {total}', flush=True)
 
 
 def inspect_package(package):
@@ -76,25 +101,28 @@ def numeric_version(version):
     return tuple(int(part) for part in version.split('.'))
 
 
-def update(repository, shell_major):
+def update(repository, shell_major, progress=no_progress):
     release = json.loads(get(f'https://api.github.com/repos/{repository}/releases/latest',
                              'application/vnd.github+json'))
     tag = release['tag_name']
     if release['draft'] or release['prerelease'] or not TAG.fullmatch(tag):
         raise ValueError('Expected a stable release tagged vMAJOR.MINOR.PATCH')
-    asset = next(item for item in release['assets'] if item['name'] == ASSET)
-    digest = asset.get('digest') or ''
-    if not re.fullmatch(r'sha256:[0-9a-f]{64}', digest) or not 0 < asset['size'] <= MAX_DOWNLOAD:
-        raise ValueError('Release asset is missing a valid digest or size')
-
-    current = installed_version()
     metadata_path = Path(__file__).resolve().with_name('metadata.json')
     running = json.loads(metadata_path.read_text())['version-name']
     if numeric_version(tag[1:]) <= numeric_version(running):
         return 'upToDate'
 
-    payload = get(f'https://github.com/{repository}/releases/download/{tag}/{ASSET}',
-                  'application/octet-stream')
+    asset = next((item for item in release['assets'] if item['name'] == ASSET), None)
+    if asset is None:
+        return 'updatePackageMissing'
+    digest = asset.get('digest') or ''
+    if not re.fullmatch(r'sha256:[0-9a-f]{64}', digest) or not 0 < asset['size'] <= MAX_DOWNLOAD:
+        raise ValueError('Release asset is missing a valid digest or size')
+
+    current = installed_version()
+    payload = download(f'https://github.com/{repository}/releases/download/{tag}/{ASSET}',
+                       asset['size'], progress)
+    progress('verifying')
     if len(payload) != asset['size'] or not hmac.compare_digest(hashlib.sha256(payload).hexdigest(), digest[7:]):
         raise ValueError('Release asset integrity check failed')
     with tempfile.TemporaryDirectory(prefix='moassistant-update-') as directory:
@@ -107,12 +135,13 @@ def update(repository, shell_major):
             return 'upToDate'
         if shell_major not in metadata.get('shell-version', []):
             return 'incompatibleUpdate'
+        progress('installing')
         subprocess.run(['gnome-extensions', 'install', '--force', str(package)], check=True, timeout=25,
                        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     return 'updateInstalled'
 
 
-def main(repository, shell_major):
+def main(repository, shell_major, progress=no_progress):
     if not REPOSITORY.fullmatch(repository) or repository.split('/')[1] in {'.', '..'}:
         return 'badRepository'
     cache = Path(os.environ.get('XDG_CACHE_HOME') or Path.home() / '.cache') / 'moassistant'
@@ -122,12 +151,16 @@ def main(repository, shell_major):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return 'updateBusy'
-        return update(repository, shell_major)
+        return update(repository, shell_major, progress)
 
 
 if __name__ == '__main__':
     try:
-        print(main(*sys.argv[1:]))
-    except (OSError, ValueError, KeyError, TypeError, RuntimeError, StopIteration, BadZipFile, subprocess.SubprocessError) as error:
+        args = sys.argv[1:]
+        progress = print_progress if args[-1:] == ['--progress'] else no_progress
+        if progress is print_progress:
+            args.pop()
+        print(main(*args, progress=progress))
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError, BadZipFile, subprocess.SubprocessError) as error:
         print(f'MoAssistant update: {error}', file=sys.stderr)
         print('updateError')

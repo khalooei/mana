@@ -4,10 +4,8 @@ import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
 
 import { ExtensionPreferences } from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
-import * as Config from 'resource:///org/gnome/Shell/Extensions/js/misc/config.js';
 import { errorMessage, interfaceLanguages, localization, LocalizedError } from './i18n.js';
 import { bindLegacyKey, lookupKey, saveKey, validateConfiguration } from './speech.js';
-import { checkForUpdates, releaseRepository, validRepository } from './updates.js';
 
 const positions = ['bottom-right', 'bottom-left', 'top-right', 'top-left'];
 const positionLabels = ['bottomRight', 'bottomLeft', 'topRight', 'topLeft'];
@@ -81,43 +79,23 @@ export default class MoAssistantPreferences extends ExtensionPreferences {
         about.add(translated(new Adw.ActionRow({ subtitle: `MoAssistant ${this.metadata['version-name']}` }), { title: 'author' }));
         servicePage.add(about);
 
-        const updatesPage = translated(new Adw.PreferencesPage({ icon_name: 'software-update-available-symbolic' }), { title: 'updates' });
-        const updates = translated(new Adw.PreferencesGroup(), { description: 'repoHint' });
-        const repository = translated(new Adw.EntryRow({
-            text: releaseRepository(settings, this.metadata), show_apply_button: true,
-        }), { title: 'repository' });
-        const automatic = translated(new Adw.SwitchRow(), { title: 'automaticUpdates', subtitle: 'updateTip' });
-        settings.bind('automatic-updates', automatic, 'active', Gio.SettingsBindFlags.DEFAULT);
-        const check = new Gtk.Button({ css_classes: ['suggested-action', 'pill'], halign: Gtk.Align.START });
-        const checkFromService = new Gtk.Button({ css_classes: ['pill'], halign: Gtk.Align.START, valign: Gtk.Align.CENTER });
-        const updateRow = translated(new Adw.ActionRow(), { title: 'updates' });
-        updateRow.add_suffix(checkFromService);
-        about.add(updateRow);
-        const updateButtons = [check, checkFromService];
-        let checking = false;
-        const refreshUpdateButtons = () => {
-            for (const button of updateButtons) {
-                button.label = locale.t(checking ? 'checking' : 'checkUpdates');
-                button.sensitive = !checking;
-            }
-        };
-        translations.push(refreshUpdateButtons);
-        updates.add(repository);
-        updates.add(automatic);
-        updatesPage.add(updates);
-        const checkGroup = new Adw.PreferencesGroup();
-        checkGroup.add(check);
-        updatesPage.add(checkGroup);
+        const pages = [servicePage, desktopPage];
+        const widgets = [window, servicePage, overview, service, saveGroup, desktopPage, desktop, resetGroup, about];
+        const leftToRight = [endpoint, model, language, key];
+        this.addChannelPreferences?.({
+            window, settings, pages, widgets, leftToRight, about, translated, translations,
+            translate: key => locale.t(key), toast,
+        });
 
-        for (const page of [servicePage, desktopPage, updatesPage])
+        for (const page of pages)
             window.add(page);
         const localize = () => {
             localizing = true;
             locale = localization(settings.get_string('interface-language'));
             const direction = locale.rtl ? Gtk.TextDirection.RTL : Gtk.TextDirection.LTR;
-            for (const widget of [window, servicePage, overview, service, saveGroup, desktopPage, desktop, resetGroup, about, updatesPage, updates, checkGroup])
+            for (const widget of widgets)
                 widget.set_direction(direction);
-            for (const row of [endpoint, model, language, key, repository])
+            for (const row of leftToRight)
                 row.set_direction(Gtk.TextDirection.LTR);
             for (const update of translations)
                 update();
@@ -211,34 +189,5 @@ export default class MoAssistantPreferences extends ExtensionPreferences {
                 key.sensitive = wasSensitive;
             }
         });
-
-        const saveRepository = () => {
-            const name = repository.text.trim();
-            if (name && !validRepository(name)) {
-                toast(locale.t('badRepository'));
-                return false;
-            }
-            settings.set_string('update-repository', name);
-            repository.text = releaseRepository(settings, this.metadata);
-            return true;
-        };
-        repository.connect('apply', saveRepository);
-        const runUpdate = async () => {
-            if (!saveRepository())
-                return;
-            checking = true;
-            refreshUpdateButtons();
-            repository.sensitive = false;
-            try {
-                const status = await checkForUpdates(this.dir, repository.text, Config.PACKAGE_VERSION.split('.')[0]);
-                toast(locale.t(status));
-            } finally {
-                checking = false;
-                refreshUpdateButtons();
-                repository.sensitive = true;
-            }
-        };
-        for (const button of updateButtons)
-            button.connect('clicked', runUpdate);
     }
 }

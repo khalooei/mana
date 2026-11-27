@@ -7,19 +7,25 @@ import St from 'gi://St';
 
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-import * as Config from 'resource:///org/gnome/shell/misc/config.js';
+import { pickAudioFile } from './file-picker.js';
 import { errorMessage, localization, LocalizedError } from './i18n.js';
 import { ORB_CANVAS, OrbVisual } from './orb.js';
-import { beginRecording, readConfiguration, transcribe } from './speech.js';
-import { checkForUpdates, releaseRepository } from './updates.js';
+import { beginRecording } from './recorder.js';
+import { readConfiguration, transcribeFile, transcribeRecording } from './speech.js';
 
 const SIZE = 74;
 const MARGIN = 20;
-const MAX_RECORDING_SECONDS = 90;
+const MAX_RECORDING = 90_000_000;
+const INITIAL_SILENCE = 8_000_000;
+const END_SILENCE = 1_600_000;
+const LIVE_INTERVAL = 3_000_000;
+const HOVER_DELAY = 950;
 
 const clamp = (value, lower, upper) => Math.min(Math.max(value, lower), Math.max(lower, upper));
 
 const states = {
+    choose: { title: 'chooseSource', icon: 'view-list-symbolic', hint: 'chooseSource' },
+    selecting: { title: 'selectFile', icon: 'document-open-symbolic', hint: 'selectFile' },
     idle: { title: 'speechToText', icon: 'audio-input-microphone-symbolic', hint: 'start' },
     recording: { title: 'recording', icon: 'media-playback-stop-symbolic', hint: 'stop' },
     processing: { title: 'processing', icon: 'content-loading-symbolic', hint: 'processing' },
@@ -44,13 +50,14 @@ export default class MoAssistant extends Extension {
         this._settings = this.getSettings();
         this._state = 'idle';
         this._transcript = '';
+        this._draft = '';
+        this._clickTimer = 0;
+        this._hoverTimer = 0;
         this._detail = null;
         this._copied = false;
         this._animationTick = 0;
         this._recordingTick = 0;
         this._job = null;
-        this._updateTimer = 0;
-        this._updateSession = {};
 
         this._drag = null;
         const orbLayout = new St.Widget({ layout_manager: new Clutter.FixedLayout() });
@@ -71,38 +78,34 @@ export default class MoAssistant extends Extension {
             if (mouseButton === 3)
                 this._openSettings();
             else if (!this._drag)
-                this._activateOrb();
+                this._onOrbClick(mouseButton === 1);
         });
-        this._orb.connect('notify::hover', () => this._updateOrbHighlight());
+        this._orb.connect('notify::hover', () => this._onOrbHover());
         this._addDragGesture();
         this._orb.connect('key-press-event', (_actor, event) => this._escape(event));
 
         this._loadInterface();
         Main.layoutManager.addTopChrome(this._orb, { trackFullscreen: true });
         this._orb.connect('notify::visible', () => {
-            if (!this._orb.visible)
+            if (!this._orb.visible) {
+                this._clearGestureTimers();
                 this._closeCard();
+            }
         });
         this._monitorSignal = Main.layoutManager.connect('monitors-changed', () => this._place());
         this._workAreaSignal = global.display.connect('workareas-changed', () => this._place());
         this._positionSignal = this._settings.connect('changed::position', () => this._place());
         this._floatingSignal = this._settings.connect('changed::floating-position', () => this._place());
         this._languageSignal = this._settings.connect('changed::interface-language', () => this._loadInterface());
-        this._updateSignal = this._settings.connect('changed::automatic-updates', () => this._scheduleUpdate(60));
-        this._repositorySignal = this._settings.connect('changed::update-repository', () => this._scheduleUpdate(60));
-        this._scheduleUpdate(60);
     }
 
     disable() {
+        this._clearGestureTimers();
         this._cancel();
         this._stopAnimation();
-        this._clearUpdateTimer();
-        this._updateSession = null;
         this._settings.disconnect(this._positionSignal);
         this._settings.disconnect(this._floatingSignal);
         this._settings.disconnect(this._languageSignal);
-        this._settings.disconnect(this._updateSignal);
-        this._settings.disconnect(this._repositorySignal);
         Main.layoutManager.disconnect(this._monitorSignal);
         global.display.disconnect(this._workAreaSignal);
         this._drag = null;
@@ -110,30 +113,6 @@ export default class MoAssistant extends Extension {
         this._visual.destroy();
         this._orb.destroy();
         this._card = this._orb = this._settings = null;
-    }
-
-    _clearUpdateTimer() {
-        if (this._updateTimer) {
-            GLib.source_remove(this._updateTimer);
-            this._updateTimer = 0;
-        }
-    }
-
-    _scheduleUpdate(delay) {
-        this._clearUpdateTimer();
-        const repository = releaseRepository(this._settings, this.metadata);
-        if (!repository || !this._settings.get_boolean('automatic-updates'))
-            return;
-        const session = this._updateSession;
-        this._updateTimer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, delay, () => {
-            this._updateTimer = 0;
-            this._scheduleUpdate(24 * 60 * 60);
-            checkForUpdates(this.dir, repository, Config.PACKAGE_VERSION.split('.')[0]).then(status => {
-                if (this._updateSession === session && status === 'updateInstalled')
-                    Main.notify('MoAssistant', this._locale.t(status));
-            });
-            return GLib.SOURCE_REMOVE;
-        });
     }
 
     _loadInterface() {
@@ -189,6 +168,24 @@ export default class MoAssistant extends Extension {
         this._description.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
         this._card.add_child(this._description);
 
+        this._sourceMenu = new St.BoxLayout({ orientation: Clutter.Orientation.VERTICAL,
+            style_class: 'moassistant-sources', visible: false });
+        const sourceButton = (icon, title, description, onClick) => {
+            const copy = new St.BoxLayout({ orientation: Clutter.Orientation.VERTICAL, x_expand: true });
+            copy.add_child(label(t(title), 'moassistant-source-title'));
+            copy.add_child(label(t(description), 'moassistant-source-caption'));
+            const row = new St.BoxLayout({ style_class: 'moassistant-source-row' });
+            add(row, [new St.Icon({ icon_name: icon, icon_size: 19, style_class: 'moassistant-source-icon',
+                y_align: Clutter.ActorAlign.CENTER }), copy]);
+            const button = new St.Button({ child: row, style_class: 'moassistant-source', can_focus: true,
+                track_hover: true, accessible_name: t(title) });
+            button.connect('clicked', onClick);
+            this._sourceMenu.add_child(button);
+        };
+        sourceButton('audio-input-microphone-symbolic', 'liveTranscription', 'liveTip', () => this._start(true));
+        sourceButton('document-open-symbolic', 'uploadAudio', 'uploadTip', () => this._upload());
+        this._card.add_child(this._sourceMenu);
+
         this._wave = new St.BoxLayout({
             style_class: 'moassistant-wave', x_align: Clutter.ActorAlign.CENTER, height: 24,
         });
@@ -209,6 +206,8 @@ export default class MoAssistant extends Extension {
         });
         const result = new St.BoxLayout({ orientation: Clutter.Orientation.VERTICAL });
         this._resultLabel = label('', 'moassistant-result');
+        this._resultLabel.x_expand = true;
+        this._resultLabel.x_align = Clutter.ActorAlign.FILL;
         this._resultLabel.clutter_text.line_wrap = true;
         this._resultLabel.clutter_text.line_wrap_mode = Pango.WrapMode.WORD_CHAR;
         this._resultLabel.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
@@ -252,36 +251,57 @@ export default class MoAssistant extends Extension {
         this._title.text = t(title);
         this._orb.set_style_class_name(`moassistant-orb moassistant-${state}`);
         this._card.set_style_class_name(`moassistant-card moassistant-${state}`);
-        this._primary.visible = state !== 'processing';
-        this._secondary.visible = ['recording', 'processing', 'success'].includes(state);
+        this._primary.visible = !['choose', 'selecting', 'processing'].includes(state);
+        this._secondary.visible = ['selecting', 'recording', 'processing', 'success'].includes(state);
+        this._sourceMenu.visible = state === 'choose';
         this._secondary.label = t(state === 'success' ? 'newRecording' : 'cancel');
         this._wave.visible = state === 'recording';
-        this._scroll.visible = state === 'success';
-        this._resultLabel.text = state === 'success' ? this._transcript : '';
-        if (state === 'success') {
-            const rtl = Pango.find_base_dir(this._transcript, -1) === Pango.Direction.RTL;
-            const direction = rtl ? Clutter.TextDirection.RTL : Clutter.TextDirection.LTR;
-            this._resultLabel.x_align = rtl ? Clutter.ActorAlign.END : Clutter.ActorAlign.START;
-            this._resultLabel.set_text_direction(direction);
-            this._resultLabel.clutter_text.set_text_direction(direction);
-            this._resultLabel.clutter_text.line_alignment = rtl ? Pango.Alignment.RIGHT : Pango.Alignment.LEFT;
-            const adjustment = this._scroll.vadjustment;
-            adjustment.value = adjustment.lower;
-        }
-        this._visual.setState(state);
+        this._updateTranscript();
+        this._visual.setState(state === 'selecting' ? 'processing' : state === 'choose' ? 'idle' : state);
         this._updateOrbHighlight();
         this._refreshText();
         this._restartAnimation();
         this._place();
     }
 
+    _updateTranscript() {
+        const final = this._state === 'success';
+        const text = final ? this._transcript :
+            this._job?.live && ['recording', 'processing'].includes(this._state) ? this._draft : '';
+        this._scroll.visible = !!text;
+        if (!text) {
+            this._resultLabel.text = '';
+            return;
+        }
+
+        const rtl = Pango.find_base_dir(text, -1) === Pango.Direction.RTL;
+        const direction = rtl ? Clutter.TextDirection.RTL : Clutter.TextDirection.LTR;
+        // Keep the document direction for every paragraph while preserving the original clipboard text.
+        const mark = rtl ? '\u200f' : '\u200e';
+        this._resultLabel.text = mark + text.replace(/(\r\n|[\n\r\u2028\u2029])/g, `$1${mark}`);
+        this._resultLabel.set_text_direction(direction);
+        this._resultLabel.clutter_text.set_text_direction(direction);
+        this._resultLabel.clutter_text.line_alignment = rtl ? Pango.Alignment.RIGHT : Pango.Alignment.LEFT;
+        if (final) {
+            const adjustment = this._scroll.vadjustment;
+            adjustment.value = adjustment.lower;
+        }
+        this._place();
+    }
+
     _refreshText() {
         const { t } = this._locale;
         switch (this._state) {
+        case 'choose':
+        case 'selecting':
+            this._description.text = '';
+            break;
         case 'recording': {
             const seconds = Math.max(0, Math.floor((GLib.get_monotonic_time() - this._job.startedAt) / 1e6));
             const clock = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-            this._description.text = `\u2066${clock}\u2069 · ${t('recordingHint')}`;
+            const hint = this._job.previewFailed ? 'liveUnavailable' : this._draft ? 'liveDraft' :
+                this._job.recording.activity.lastSpeechAt ? 'silenceStops' : 'waitingForVoice';
+            this._description.text = `\u2066${clock}\u2069 · ${t(hint)}`;
             this._primary.label = t('stop');
             break;
         }
@@ -306,6 +326,7 @@ export default class MoAssistant extends Extension {
     _addDragGesture() {
         const pan = new Clutter.PanGesture({ required_button: 1, begin_threshold: 7 });
         pan.connect('recognize', () => {
+            this._clearGestureTimers();
             this._drag = { originX: this._orb.x, originY: this._orb.y, x: this._orb.x,
                 y: this._orb.y, monitor: this._orbMonitor };
             this._orb.set_cursor_type(Clutter.CursorType.GRABBING);
@@ -395,6 +416,7 @@ export default class MoAssistant extends Extension {
     }
 
     _openSettings() {
+        this._clearGestureTimers();
         this._closeCard();
         this.openPreferences();
     }
@@ -427,8 +449,9 @@ export default class MoAssistant extends Extension {
         let frame = 0;
         this._animationTick = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 155, () => {
             if (this._card.mapped && St.Settings.get().enable_animations) {
+                const level = clamp((this._job.recording.activity.level + 60) / 45, 0, 1);
                 this._bars.forEach((bar, index) => bar.ease({
-                    scale_y: 0.42 + 0.58 * Math.abs(Math.sin(frame + index * 0.85)),
+                    scale_y: 0.24 + (0.16 + 0.6 * level) * Math.abs(Math.sin(frame + index * 0.85)),
                     duration: 150, mode: Clutter.AnimationMode.EASE_IN_OUT_SINE,
                 }));
                 frame += 0.66;
@@ -437,11 +460,64 @@ export default class MoAssistant extends Extension {
         });
     }
 
+    _clearGestureTimers() {
+        for (const name of ['_clickTimer', '_hoverTimer']) {
+            if (this[name]) {
+                GLib.Source.remove(this[name]);
+                this[name] = 0;
+            }
+        }
+    }
+
+    _onOrbHover() {
+        if (!this._card)
+            return;
+        this._updateOrbHighlight();
+        if (this._hoverTimer) {
+            GLib.Source.remove(this._hoverTimer);
+            this._hoverTimer = 0;
+        }
+        if (!this._orb.hover || this._job || this._drag || this._clickTimer || this._card.visible)
+            return;
+        this._hoverTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, HOVER_DELAY, () => {
+            this._hoverTimer = 0;
+            if (this._orb.hover && !this._job && !this._drag && !this._card.visible)
+                this._showModes();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _onOrbClick(pointer) {
+        if (this._clickTimer) {
+            this._clearGestureTimers();
+            this._showModes();
+            return;
+        }
+        this._clearGestureTimers();
+        if (this._job || !pointer) {
+            this._activateOrb();
+            return;
+        }
+        const interval = clamp(Clutter.Settings.get_default().double_click_time, 180, 550);
+        this._clickTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, interval, () => {
+            this._clickTimer = 0;
+            this._activateOrb();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _showModes() {
+        if (!this._job) {
+            this._setState('choose');
+            this._showCard();
+        }
+    }
+
     _activateOrb() {
         if (this._state === 'recording') {
             this._showCard();
             this._stopRecording();
-        } else if (this._state === 'processing' || this._state === 'success' || this._state === 'error') {
+        } else if (this._job) {
             if (this._card.visible)
                 this._closeCard();
             else
@@ -451,34 +527,111 @@ export default class MoAssistant extends Extension {
         }
     }
 
-    _start() {
+    _start(live = false) {
         if (this._job)
             return;
+        this._clearGestureTimers();
         try {
             const configuration = readConfiguration(this._settings);
             const recording = beginRecording();
+            const startedAt = GLib.get_monotonic_time();
             const job = {
                 configuration, recording, cancellable: new Gio.Cancellable(),
-                startedAt: GLib.get_monotonic_time(), stopping: false, killTimer: 0,
+                startedAt, live, previewAt: startedAt + LIVE_INTERVAL, previewSpeechAt: 0,
+                preview: null, previewFailed: false, stopping: false,
             };
             this._job = job;
             this._communicate(job);
             this._transcript = '';
+            this._draft = '';
             this._copied = false;
             this._setState('recording');
-            this._recordingTick = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 250, () => {
-                if (GLib.get_monotonic_time() - job.startedAt >= MAX_RECORDING_SECONDS * 1e6) {
-                    this._recordingTick = 0;
-                    this._stopRecording();
-                    return GLib.SOURCE_REMOVE;
-                }
-                this._refreshText();
-                return GLib.SOURCE_CONTINUE;
-            });
+            this._recordingTick = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 200, () => this._recordingTicked(job));
         } catch (error) {
             this._setState('error', error);
         }
         this._showCard();
+    }
+
+    _recordingTicked(job) {
+        const now = GLib.get_monotonic_time();
+        const elapsed = now - job.startedAt;
+        const { lastSpeechAt } = job.recording.activity;
+        if (!lastSpeechAt && elapsed >= INITIAL_SILENCE) {
+            this._recordingTick = 0;
+            this._cancel();
+            this._setState('error', new LocalizedError('noVoice'));
+            this._showCard();
+            return GLib.SOURCE_REMOVE;
+        }
+        if (elapsed >= MAX_RECORDING || (lastSpeechAt && now - lastSpeechAt >= END_SILENCE)) {
+            this._recordingTick = 0;
+            this._stopRecording();
+            return GLib.SOURCE_REMOVE;
+        }
+        if (job.live && !job.preview && !job.previewFailed && now >= job.previewAt && lastSpeechAt > job.previewSpeechAt) {
+            job.previewAt = now + LIVE_INTERVAL;
+            job.previewSpeechAt = lastSpeechAt;
+            this._preview(job);
+        }
+        this._refreshText();
+        return GLib.SOURCE_CONTINUE;
+    }
+
+    async _preview(job) {
+        const preview = new Gio.Cancellable();
+        job.preview = preview;
+        try {
+            const text = await transcribeRecording(job.recording.path, job.configuration, preview);
+            if (this._job === job && !job.stopping) {
+                this._draft = text;
+                this._updateTranscript();
+                this._refreshText();
+            }
+        } catch (error) {
+            if (!preview.is_cancelled() && !['noTranscript', 'shortRecording'].includes(error.message))
+                job.previewFailed = true;
+        } finally {
+            job.preview = null;
+        }
+    }
+
+    async _upload() {
+        if (this._job)
+            return;
+        this._clearGestureTimers();
+        const job = { cancellable: new Gio.Cancellable() };
+        this._job = job;
+        try {
+            const configuration = readConfiguration(this._settings);
+            this._draft = '';
+            this._copied = false;
+            this._setState('selecting');
+            job.picker = pickAudioFile(this._locale.t);
+            const uri = await job.picker.finished;
+            job.picker = null;
+            if (this._job !== job)
+                return;
+            if (!uri) {
+                this._job = null;
+                this._showModes();
+                return;
+            }
+            this._setState('processing');
+            this._showCard();
+            const text = await transcribeFile(uri, configuration, job.cancellable);
+            if (this._job === job)
+                this._acceptResult(text);
+        } catch (error) {
+            if (this._job === job) {
+                const detail = error instanceof LocalizedError ? error : new LocalizedError('fileReadFailed');
+                this._setState('error', detail);
+                this._showCard();
+            }
+        } finally {
+            if (this._job === job)
+                this._job = null;
+        }
     }
 
     _stopTimer() {
@@ -494,12 +647,8 @@ export default class MoAssistant extends Extension {
             return;
         this._stopTimer();
         job.stopping = true;
-        job.recording.process.send_signal(2);
-        job.killTimer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 4, () => {
-            job.killTimer = 0;
-            job.recording.process.force_exit();
-            return GLib.SOURCE_REMOVE;
-        });
+        job.preview?.cancel();
+        job.recording.stop();
         this._setState('processing');
     }
 
@@ -510,7 +659,9 @@ export default class MoAssistant extends Extension {
             return;
         this._job = null;
         job.cancellable.cancel();
-        job.recording.process.force_exit();
+        job.preview?.cancel();
+        job.picker?.cancel();
+        job.recording?.cancel();
         this._closeCard();
         this._setState('idle');
     }
@@ -518,36 +669,33 @@ export default class MoAssistant extends Extension {
     async _communicate(job) {
         try {
             await job.recording.finished;
-            if (job.killTimer) {
-                GLib.source_remove(job.killTimer);
-                job.killTimer = 0;
-            }
             if (this._job !== job)
                 return;
             if (!job.stopping)
                 throw new LocalizedError('audioSource');
-            const transcript = await transcribe(job.recording.path, job.configuration, job.cancellable);
-            if (this._job !== job)
-                return;
-            this._transcript = transcript;
-            if (this._settings.get_boolean('auto-copy'))
-                this._copy();
-            this._setState('success');
-            this._showCard();
+            const transcript = await transcribeRecording(job.recording.path, job.configuration, job.cancellable);
+            if (this._job === job)
+                this._acceptResult(transcript);
         } catch (error) {
             if (this._job === job) {
                 this._setState('error', error);
                 this._showCard();
             }
         } finally {
-            if (job.killTimer)
-                GLib.source_remove(job.killTimer);
             job.recording.clean();
             if (this._job === job) {
                 this._job = null;
                 this._stopTimer();
             }
         }
+    }
+
+    _acceptResult(text) {
+        this._transcript = text;
+        if (this._settings.get_boolean('auto-copy'))
+            this._copy();
+        this._setState('success');
+        this._showCard();
     }
 
     _copy() {

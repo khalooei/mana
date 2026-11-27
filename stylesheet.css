@@ -1,0 +1,107 @@
+.moassistant-orb {
+  color: #f7f4ff;
+}
+
+.moassistant-orb-badge {
+  border: 1px solid rgba(217, 205, 255, 0.66);
+  border-radius: 999px;
+  background-color: rgba(18, 16, 42, 0.92);
+  color: #f7f4ff;
+}
+
+.moassistant-recording .moassistant-orb-badge { color: #ffbbcd; }
+.moassistant-processing .moassistant-orb-badge { color: #b9edff; }
+.moassistant-success .moassistant-orb-badge { color: #a2ffe2; }
+.moassistant-error .moassistant-orb-badge { color: #ffd0a6; }
+
+.moassistant-card {
+  padding: 16px;
+  spacing: 12px;
+  border: 1px solid #484056;
+  border-radius: 20px;
+  color: #f5f1fa;
+  background-color: #211b2d;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.52);
+}
+
+.moassistant-header, .moassistant-status, .moassistant-actions {
+  spacing: 8px;
+}
+
+.moassistant-header {
+  padding-bottom: 10px;
+  border-bottom: 1px solid #41384e;
+}
+
+.moassistant-brand {
+  color: #e5d7ff;
+  font-size: 12pt;
+  font-weight: 700;
+}
+
+.moassistant-icon-button {
+  padding: 6px;
+  border-radius: 8px;
+  color: #e0d4ef;
+  background-color: #332941;
+}
+
+.moassistant-icon-button:hover, .moassistant-icon-button:focus {
+  background-color: #534568;
+}
+
+.moassistant-status {
+  color: #d6bfff;
+}
+
+.moassistant-recording .moassistant-status { color: #ffacba; }
+.moassistant-processing .moassistant-status { color: #adc2ff; }
+.moassistant-success .moassistant-status { color: #97e8ce; }
+.moassistant-error .moassistant-status { color: #ffd0a6; }
+
+.moassistant-title {
+  font-weight: 700;
+  font-size: 13pt;
+}
+
+.moassistant-description {
+  color: #cec3dc;
+  font-size: 10.5pt;
+}
+
+.moassistant-scroll {
+  max-height: 200px;
+  background-color: #181421;
+  border: 1px solid #443952;
+  border-radius: 12px;
+}
+
+.moassistant-result {
+  padding: 10px 13px;
+  color: #f5f0fc;
+  font-size: 11.5pt;
+}
+
+.moassistant-action {
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-weight: 700;
+  font-size: 10pt;
+}
+
+.moassistant-primary { background-color: #d9c6ff; color: #2a1847; }
+.moassistant-primary:hover, .moassistant-primary:focus { background-color: #eee4ff; }
+.moassistant-secondary { background-color: #3d324d; color: #f3eafa; }
+.moassistant-secondary:hover, .moassistant-secondary:focus { background-color: #554567; }
+
+.moassistant-wave {
+  spacing: 5px;
+  padding: 4px 14px;
+  border-radius: 999px;
+  background-color: rgba(221, 84, 119, 0.13);
+}
+
+.moassistant-wave-bar {
+  border-radius: 999px;
+  background-color: #ffacba;
+}

@@ -1,0 +1,93 @@
+import GLib from 'gi://GLib';
+
+export const interfaceLanguages = ['system', 'en', 'fa', 'ar', 'zh'];
+const strings = {
+    preferences: ['Preferences', 'تنظیمات', 'الإعدادات', '设置'],
+    speechToText: ['Speech to text', 'تبدیل گفتار به متن', 'تحويل الكلام إلى نص', '语音转文字'],
+    start: ['Start recording', 'شروع ضبط', 'بدء التسجيل', '开始录音'],
+    recording: ['Recording', 'در حال ضبط', 'جارٍ التسجيل', '正在录音'],
+    stop: ['Finish recording', 'پایان ضبط', 'إنهاء التسجيل', '结束录音'],
+    processing: ['Transcribing', 'در حال تبدیل به متن', 'جارٍ تفريغ الصوت', '正在转写'],
+    ready: ['Transcript ready', 'متن آماده است', 'النص جاهز', '转写完成'],
+    failed: ['Transcription failed', 'تبدیل کامل نشد', 'تعذّر تفريغ الصوت', '转写失败'],
+    close: ['Close', 'بستن', 'إغلاق', '关闭'],
+    cancel: ['Cancel', 'لغو', 'إلغاء', '取消'],
+    retry: ['Try again', 'تلاش دوباره', 'إعادة المحاولة', '重试'],
+    newRecording: ['New recording', 'ضبط جدید', 'تسجيل جديد', '新录音'],
+    clickToRecord: ['Click the orb to record.', 'برای ضبط روی دایره کلیک کنید.', 'انقر على الزر الدائري لبدء التسجيل.', '点击悬浮圆钮开始录音。'],
+    recordingHint: ['Finish when you’re done speaking.', 'بعد از صحبت، پایان ضبط را بزنید.', 'أنه التسجيل بعد الانتهاء من التحدث.', '说完后点击结束录音。'],
+    waiting: ['Waiting for your transcription service…', 'در انتظار پاسخ سرویس انتخاب‌شده…', 'في انتظار استجابة خدمة تحويل الكلام إلى نص…', '正在等待转写服务响应…'],
+    copied: ['Copied to the clipboard.', 'در کلیپ‌بورد کپی شد.', 'تم النسخ إلى الحافظة.', '已复制到剪贴板。'],
+    copy: ['Copy transcript', 'کپی متن', 'نسخ النص', '复制文本'],
+    copyAgain: ['Copy again', 'کپی دوباره', 'النسخ مجددًا', '再次复制'],
+    audioSource: ['Recording stopped. Check your microphone input.', 'ضبط قطع شد. ورودی میکروفن را بررسی کنید.', 'توقف التسجيل. تحقق من إدخال الميكروفون.', '录音已停止，请检查麦克风输入。'],
+    invalidEndpoint: ['Enter a valid HTTP or HTTPS service URL.', 'آدرس معتبر HTTP یا HTTPS وارد کنید.', 'أدخل عنوان خدمة صالحًا عبر HTTP أو HTTPS.', '请输入有效的 HTTP 或 HTTPS 服务地址。'],
+    invalidModel: ['Enter a transcription model name.', 'نام مدل گفتار به متن را وارد کنید.', 'أدخل اسم نموذج تحويل الكلام إلى نص.', '请输入语音转写模型名称。'],
+    invalidLanguage: ['Use a two-letter language code, such as en, fa, ar, or zh.', 'کد دوحرفی زبان را وارد کنید، مانند fa، en، ar یا zh.', 'استخدم رمز لغة من حرفين، مثل ar أو en أو fa أو zh.', '请使用两字母语言代码，例如 zh、en、fa 或 ar。'],
+    missingRecorder: ['Install GStreamer using the setup guide to record audio.', 'برای ضبط صدا، GStreamer را طبق راهنمای نصب اضافه کنید.', 'ثبّت GStreamer وفق دليل الإعداد لتسجيل الصوت.', '请按安装指南安装 GStreamer，以启用录音。'],
+    recorderFailed: ['Could not record audio. Check your microphone and GStreamer plugins.', 'ضبط صدا کامل نشد. میکروفن و افزونه‌های GStreamer را بررسی کنید.', 'تعذّر تسجيل الصوت. تحقق من الميكروفون وإضافات GStreamer.', '无法录制音频，请检查麦克风和 GStreamer 插件。'],
+    shortRecording: ['The recording is too short. Speak a little longer and try again.', 'ضبط خیلی کوتاه است. کمی بیشتر صحبت کنید و دوباره تلاش کنید.', 'التسجيل قصير جدًا. تحدث لمدة أطول ثم أعد المحاولة.', '录音过短，请多说一会儿后重试。'],
+    keyReadFailed: ['Could not read the API key from your keyring.', 'خواندن کلید API از دسته‌کلید سیستم ممکن نبود.', 'تعذّرت قراءة مفتاح API من حلقة المفاتيح.', '无法从系统密钥环读取 API 密钥。'],
+    keySaveFailed: ['Could not save the API key in your keyring.', 'ذخیرهٔ کلید API در دسته‌کلید سیستم ممکن نبود.', 'تعذّر حفظ مفتاح API في حلقة المفاتيح.', '无法将 API 密钥保存到系统密钥环。'],
+    invalidKey: ['The API key must not contain spaces or line breaks.', 'کلید API نباید فاصله یا خط جدید داشته باشد.', 'يجب ألا يحتوي مفتاح API على مسافات أو أسطر جديدة.', 'API 密钥不得包含空格或换行符。'],
+    networkFailed: ['Could not reach the service. Check the address and network connection.', 'ارتباط با سرویس برقرار نشد. آدرس و اتصال شبکه را بررسی کنید.', 'تعذّر الاتصال بالخدمة. تحقق من العنوان واتصال الشبكة.', '无法连接服务，请检查地址和网络连接。'],
+    serviceFailed: ['Service error', 'خطای سرویس', 'خطأ في الخدمة', '服务错误'],
+    noTranscript: ['The service returned no transcript.', 'سرویس متنی برنگرداند.', 'لم تُرجع الخدمة نصًا.', '服务未返回转写文本。'],
+    tagline: ['Your personal desktop assistant for voice notes and dictation.', 'دستیار شخصی دسکتاپ برای یادداشت صوتی و دیکته.', 'مساعدك الشخصي على سطح المكتب للإملاء وتدوين الملاحظات الصوتية.', '桌面个人助手，支持口述记录和语音听写。'],
+    provider: ['OpenAI-compatible transcription', 'تبدیل گفتار به متن با API سازگار با OpenAI', 'تحويل الكلام إلى نص باستخدام API متوافق مع OpenAI', 'OpenAI 兼容语音转写'],
+    providerTip: ['Use an API base URL or the full audio/transcriptions endpoint.', 'آدرس پایهٔ API یا مسیر کامل audio/transcriptions را وارد کنید.', 'أدخل عنوان API الأساسي أو المسار الكامل audio/transcriptions.', '输入 API 基础地址或完整的 audio/transcriptions 端点。'],
+    endpoint: ['API endpoint', 'آدرس API', 'عنوان API', 'API 端点'],
+    model: ['Transcription model', 'مدل گفتار به متن', 'نموذج تحويل الكلام إلى نص', '语音转写模型'],
+    speechLanguage: ['Spoken language code (optional)', 'کد زبان گفتار (اختیاری)', 'رمز لغة الكلام (اختياري)', '语音语言代码（可选）'],
+    secret: ['API key (optional)', 'کلید API (اختیاری)', 'مفتاح API (اختياري)', 'API 密钥（可选）'],
+    save: ['Save service settings', 'ذخیرهٔ تنظیمات سرویس', 'حفظ إعدادات الخدمة', '保存服务设置'],
+    saved: ['Service settings saved.', 'تنظیمات سرویس ذخیره شد.', 'تم حفظ إعدادات الخدمة.', '服务设置已保存。'],
+    desktop: ['Desktop', 'دسکتاپ', 'سطح المكتب', '桌面'],
+    orbPosition: ['Orb position', 'جای دایرهٔ شناور', 'موضع الزر العائم', '悬浮圆钮位置'],
+    orbPositionTip: ['Drag the orb anywhere. Use this setting to return it to a corner.', 'دایره را به هر نقطه‌ای بکشید. برای برگرداندن آن به گوشه، از این تنظیم استفاده کنید.', 'اسحب الزر إلى أي مكان. استخدم هذا الإعداد لإعادته إلى إحدى الزوايا.', '可将悬浮圆钮拖到任意位置，也可以在这里将它移回屏幕角落。'],
+    resetOrbPosition: ['Return to corner', 'برگرداندن به گوشه', 'إعادة الزر إلى الزاوية', '移回屏幕角落'],
+    bottomRight: ['Bottom right', 'پایین راست', 'أسفل اليمين', '右下角'],
+    bottomLeft: ['Bottom left', 'پایین چپ', 'أسفل اليسار', '左下角'],
+    topRight: ['Top right', 'بالا راست', 'أعلى اليمين', '右上角'],
+    topLeft: ['Top left', 'بالا چپ', 'أعلى اليسار', '左上角'],
+    autoCopy: ['Copy automatically', 'کپی خودکار متن', 'النسخ تلقائيًا', '自动复制'],
+    autoCopyTip: ['Put each transcript on the clipboard when it’s ready', 'نتیجه را پس از دریافت در کلیپ‌بورد قرار می‌دهد', 'نسخ النص إلى الحافظة عند اكتماله', '转写完成后自动复制到剪贴板'],
+    interfaceLanguage: ['Interface language', 'زبان رابط', 'لغة الواجهة', '界面语言'],
+    systemLanguage: ['System language', 'زبان سیستم', 'لغة النظام', '系统语言'],
+    about: ['About', 'درباره', 'حول', '关于'],
+    author: ['Developed by Mohammad Khalooei', 'توسعه‌دهنده: Mohammad Khalooei', 'تطوير Mohammad Khalooei', '由 Mohammad Khalooei 开发'],
+    updates: ['Updates', 'به‌روزرسانی‌ها', 'التحديثات', '更新'],
+    repository: ['GitHub repository (owner/repo)', 'مخزن GitHub به‌شکل owner/repo', 'مستودع GitHub بصيغة owner/repo', 'GitHub 仓库（owner/repo）'],
+    repoHint: ['Press Enter to save the public release repository.', 'برای ذخیرهٔ مخزن عمومی انتشار، Enter را بزنید.', 'اضغط Enter لحفظ مستودع الإصدارات العام.', '按 Enter 保存公开发行仓库。'],
+    badRepository: ['Enter a public GitHub repository as owner/repo.', 'مخزن عمومی GitHub را به‌شکل owner/repo وارد کنید.', 'أدخل مستودع GitHub عامًا بصيغة owner/repo.', '请以 owner/repo 格式输入公开的 GitHub 仓库。'],
+    automaticUpdates: ['Install updates automatically', 'نصب خودکار به‌روزرسانی‌ها', 'تثبيت التحديثات تلقائيًا', '自动安装更新'],
+    updateTip: ['Check GitHub Releases daily while MoAssistant is enabled.', 'وقتی افزونه فعال است، انتشارهای GitHub روزانه بررسی می‌شوند.', 'التحقق يوميًا من إصدارات GitHub أثناء تشغيل MoAssistant.', 'MoAssistant 启用时，每日检查 GitHub Releases。'],
+    checkUpdates: ['Check for updates', 'بررسی به‌روزرسانی', 'التحقق من التحديثات', '检查更新'],
+    checking: ['Checking…', 'در حال بررسی…', 'جارٍ التحقق…', '正在检查…'],
+    upToDate: ['MoAssistant is up to date.', 'جدیدترین نسخه نصب است.', 'لديك أحدث إصدار من MoAssistant.', 'MoAssistant 已是最新版本。'],
+    updateInstalled: ['Update installed. Sign out and back in to use it.', 'به‌روزرسانی نصب شد. برای استفاده، از نشست خارج شوید و دوباره وارد شوید.', 'تم تثبيت التحديث. سجّل الخروج ثم ادخل مجددًا لاستخدامه.', '更新已安装。请注销并重新登录以使用新版本。'],
+    updateBusy: ['An update check is already running.', 'بررسی دیگری در جریان است.', 'جارٍ التحقق من التحديثات بالفعل.', '更新检查已在进行中。'],
+    incompatibleUpdate: ['The latest release requires another GNOME Shell version.', 'نسخهٔ جدید به نسخهٔ دیگری از GNOME Shell نیاز دارد.', 'يتطلب الإصدار الأحدث نسخة مختلفة من GNOME Shell.', '最新发行版需要其他版本的 GNOME Shell。'],
+    updateError: ['Update check failed. Verify the public repository and its release package.', 'بررسی به‌روزرسانی ناموفق بود. مخزن عمومی و بستهٔ انتشار را بررسی کنید.', 'تعذّر التحقق. تحقق من المستودع العام وحزمة الإصدار.', '检查更新失败，请核对公开仓库及其发行包。'],
+};
+
+export function localization(preferred) {
+    const locale = (preferred === 'system' ? GLib.get_language_names()[0] : preferred).split(/[_\-.@]/)[0];
+    const index = Math.max(0, interfaceLanguages.slice(1).indexOf(locale));
+    return { rtl: locale === 'fa' || locale === 'ar', t: key => strings[key]?.[index] ?? key };
+}
+
+export class LocalizedError extends Error {
+    constructor(key, detail = '') {
+        super(key);
+        this.detail = detail;
+    }
+}
+
+export function errorMessage(error, t, fallback) {
+    if (error instanceof LocalizedError) {
+        const message = t(error.message);
+        return error.detail ? `${message} · ${error.detail}` : message;
+    }
+    return t(fallback);
+}

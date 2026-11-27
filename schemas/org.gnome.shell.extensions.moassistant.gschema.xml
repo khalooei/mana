@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.moassistant" path="/org/gnome/shell/extensions/moassistant/">
+    <key name="endpoint" type="s"><default>'https://api.openai.com/v1'</default></key>
+    <key name="model" type="s"><default>'whisper-1'</default></key>
+    <key name="language" type="s"><default>''</default></key>
+    <key name="position" type="s"><default>'bottom-right'</default></key>
+    <key name="floating-position" type="(sdd)"><default>('', -1.0, -1.0)</default></key>
+    <key name="auto-copy" type="b"><default>true</default></key>
+    <key name="legacy-key-origin" type="s"><default>''</default></key>
+    <key name="interface-language" type="s"><default>'system'</default></key>
+    <key name="update-repository" type="s"><default>''</default></key>
+    <key name="automatic-updates" type="b"><default>false</default></key>
+  </schema>
+</schemalist>

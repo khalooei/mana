@@ -1,0 +1,43 @@
+name: Publish release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Validate version and build
+        env:
+          MOASSISTANT_REPOSITORY: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re
+          from pathlib import Path
+
+          metadata = json.loads(Path('metadata.json').read_text())
+          tag = os.environ['GITHUB_REF_NAME']
+          if not re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+', tag) or tag != 'v' + metadata['version-name']:
+              raise SystemExit('The release tag must match metadata.json version-name.')
+          if type(metadata.get('version')) is not int or metadata['version'] <= 0:
+              raise SystemExit('metadata.json version must be a positive integer.')
+          PY
+          ./build.sh
+          unzip -t dist/moassistant@yasP.local.shell-extension.zip
+      - name: Publish stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/moassistant@yasP.local.shell-extension.zip \
+            --verify-tag --latest --generate-notes --title "MoAssistant ${GITHUB_REF_NAME#v}"

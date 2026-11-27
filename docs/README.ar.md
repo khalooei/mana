@@ -13,18 +13,18 @@
 ثبّت الحزم التالية إذا لم تكن متاحة على جهازك.
 
 ```sh
-sudo apt install python3 glib2.0-bin gstreamer1.0-tools gstreamer1.0-plugins-base \
+sudo apt install python3 libglib2.0-bin gstreamer1.0-tools gstreamer1.0-plugins-base \
   gstreamer1.0-plugins-good gir1.2-soup-3.0 gir1.2-secret-1
 ```
 
-نزّل ملف ZIP من صفحة **Releases** على GitHub. إذا كان الملف في مجلد التنزيلات، نفّذ الأمرين التاليين. يمكنك أيضًا تشغيل `./install.sh` من مجلد المشروع لتثبيت الحزمة المحلية.
+نزّل `moassistant@yasP.local.shell-extension.zip` و`install.sh` من صفحة **Releases** وضعهما في المجلد نفسه. شغّل المثبّت بحساب سطح المكتب.
 
 ```sh
-gnome-extensions install --force ~/Downloads/moassistant@yasP.local.shell-extension.zip
-gnome-extensions enable moassistant@yasP.local
+cd ~/Downloads
+sh ./install.sh
 ```
 
-إذا لم يظهر الامتداد فورًا، سجّل الخروج ثم ادخل مجددًا وشغّل أمر `enable`. افتح التفضيلات بالنقر بزر الفأرة الأيمن على الزر العائم، أو باستخدام `gnome-extensions prefs moassistant@yasP.local`.
+بعد أول تثبيت من ZIP، سجّل الخروج ثم ادخل إلى GNOME مجددًا. يضيف المثبّت MoAssistant إلى قائمة الامتدادات المفعّلة، فيظهر الزر تلقائيًا. انقر عليه بزر الفأرة الأيمن لفتح التفضيلات.
 
 ## إعداد API متوافق مع OpenAI
 
@@ -40,6 +40,12 @@ gnome-extensions enable moassistant@yasP.local
 
 يتحقق الامتداد من الإصدارات المستقرة يوميًا أثناء تشغيله. يتحقق من بصمة SHA-256 ومن توافق GNOME قبل تثبيت الحزمة. سجّل الخروج ثم ادخل مجددًا بعد تثبيت تحديث لتشغيل النسخة الجديدة.
 
-## بناء الحزمة ونشرها
+## إذا لم يظهر الزر العائم
 
-شغّل `./build.sh` لإنشاء الحزمة في `dist/`. انشر محتويات المشروع بما فيها `.github` في جذر المستودع العام. بعد رفع الملفات، أرسل الوسم `v1.2.0` إلى GitHub لإنشاء الإصدار. يجب أن يطابق الوسم قيمة `version-name` في `metadata.json` مع البادئة `v`، وأن يزيد الرقم `version` في كل تحديث.
+بعد التثبيت من ZIP، سجّل الخروج من GNOME ثم ادخل مجددًا. إذا لم يظهر الزر، افتح تطبيق **Extensions** وتأكد من تفعيل الامتدادات وامتداد MoAssistant.
+
+```sh
+gnome-extensions info moassistant@yasP.local
+```
+
+تظهر القيمة `ACTIVE` في حقل `State` عند تفعيل الامتداد. انقر على الزر بزر الفأرة الأيمن لفتح التفضيلات.

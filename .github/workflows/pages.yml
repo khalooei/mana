@@ -1,0 +1,50 @@
+name: Deploy website
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'site/**'
+      - 'build-site.sh'
+      - 'build.sh'
+      - 'install.sh'
+      - 'metadata.json'
+      - '*.js'
+      - '*.py'
+      - '*.css'
+      - 'schemas/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/configure-pages@v5
+      - name: Build site and downloads
+        run: |
+          if ! command -v glib-compile-schemas >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends libglib2.0-bin
+          fi
+          ./build-site.sh
+          unzip -t dist/site/downloads/moassistant@yasP.local.shell-extension.zip
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist/site
+      - name: Deploy to GitHub Pages
+        id: deploy
+        uses: actions/deploy-pages@v4

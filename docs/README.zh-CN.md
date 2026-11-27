@@ -13,18 +13,18 @@
 如果尚未安装依赖，请运行：
 
 ```sh
-sudo apt install python3 glib2.0-bin gstreamer1.0-tools gstreamer1.0-plugins-base \
+sudo apt install python3 libglib2.0-bin gstreamer1.0-tools gstreamer1.0-plugins-base \
   gstreamer1.0-plugins-good gir1.2-soup-3.0 gir1.2-secret-1
 ```
 
-从 GitHub 仓库的 **Releases** 页面下载 ZIP 文件。如果文件位于下载目录，运行以下命令。也可以在项目目录中运行 `./install.sh` 安装本地包。
+从 **Releases** 下载 `moassistant@yasP.local.shell-extension.zip` 和 `install.sh`，将两者放在同一目录，再以桌面用户身份运行安装脚本。
 
 ```sh
-gnome-extensions install --force ~/Downloads/moassistant@yasP.local.shell-extension.zip
-gnome-extensions enable moassistant@yasP.local
+cd ~/Downloads
+sh ./install.sh
 ```
 
-如果 GNOME 尚未发现扩展，请注销并重新登录，然后再次运行 `enable` 命令。右键点击圆钮即可打开设置，也可以运行 `gnome-extensions prefs moassistant@yasP.local`。
+首次从 ZIP 安装后，请注销 GNOME 再登录。安装程序会启用扩展，重新登录后圆钮会自动出现。右键单击圆钮即可打开设置。
 
 ## 配置 OpenAI 兼容 API
 
@@ -40,6 +40,12 @@ gnome-extensions enable moassistant@yasP.local
 
 扩展运行时每日检查稳定发行版，安装前核对 SHA-256 摘要和 GNOME Shell 兼容性。更新安装后，注销并重新登录即可加载新版本。
 
-## 构建和发布
+## 悬浮圆钮未出现
 
-运行 `./build.sh`，安装包会生成在 `dist/`。将项目内容（包括 `.github`）提交到公共 GitHub 仓库的根目录，然后推送 `v1.2.0` 标签以创建发行版。后续发行时，请递增 `metadata.json` 的整数 `version`，并推送与 `version-name` 对应的 `v` 前缀标签。
+从 ZIP 安装后，请注销 GNOME 再登录。如果圆钮仍未出现，请在 **Extensions** 应用中确认扩展开关和 MoAssistant 都已启用。
+
+```sh
+gnome-extensions info moassistant@yasP.local
+```
+
+扩展运行时，`State` 显示为 `ACTIVE`。右键单击圆钮可打开设置。

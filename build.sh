@@ -9,7 +9,8 @@ import os
 from pathlib import Path
 import re
 import tempfile
-from zipfile import ZipFile, ZIP_DEFLATED
+from stat import S_IFREG
+from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 metadata = json.loads(Path('metadata.json').read_text())
 repository = os.environ.get('MOASSISTANT_REPOSITORY', '')
@@ -25,10 +26,14 @@ output.mkdir(exist_ok=True)
 artifact = output / f"{metadata['uuid']}.shell-extension.zip"
 with tempfile.TemporaryDirectory(dir=output) as staging:
     archive = Path(staging) / artifact.name
-    with ZipFile(archive, 'w', ZIP_DEFLATED) as bundle:
-        bundle.writestr('metadata.json', json.dumps(metadata, indent=2) + '\n')
-        for source in sources:
-            bundle.write(source)
+    with ZipFile(archive, 'w') as bundle:
+        files = {'metadata.json': (json.dumps(metadata, indent=2) + '\n').encode()}
+        files.update((source, Path(source).read_bytes()) for source in sources)
+        for name, contents in files.items():
+            member = ZipInfo(name)
+            member.create_system = 3
+            member.external_attr = (S_IFREG | 0o644) << 16
+            bundle.writestr(member, contents, compress_type=ZIP_DEFLATED)
     archive.replace(artifact)
 print(artifact)
 PY

@@ -13,18 +13,18 @@
 اگر پیش‌نیازها را ندارید، یک‌بار نصبشان کنید.
 
 ```sh
-sudo apt install python3 glib2.0-bin gstreamer1.0-tools gstreamer1.0-plugins-base \
+sudo apt install python3 libglib2.0-bin gstreamer1.0-tools gstreamer1.0-plugins-base \
   gstreamer1.0-plugins-good gir1.2-soup-3.0 gir1.2-secret-1
 ```
 
-برای بستهٔ موجود در پروژه، از داخل پوشهٔ `moassistant` فرمان `./install.sh` را اجرا کنید. اگر بستهٔ ZIP را از بخش **Releases** گیت‌هاب گرفته‌اید و در پوشهٔ Downloads است، این دو دستور را اجرا کنید.
+بستهٔ `moassistant@yasP.local.shell-extension.zip` و فایل `install.sh` را از بخش Releases در یک پوشه بگذارید و نصب‌کننده را با حساب کاربری دسکتاپ اجرا کنید.
 
 ```sh
-gnome-extensions install --force ~/Downloads/moassistant@yasP.local.shell-extension.zip
-gnome-extensions enable moassistant@yasP.local
+cd ~/Downloads
+sh ./install.sh
 ```
 
-اگر افزونه بلافاصله شناخته نشد، از نشست خارج شوید، دوباره وارد شوید و دستور `enable` را اجرا کنید. برای باز کردن تنظیمات روی دایره راست‌کلیک کنید یا `gnome-extensions prefs moassistant@yasP.local` را اجرا کنید.
+پس از نخستین نصب از ZIP، یک‌بار از نشست GNOME خارج شوید و دوباره وارد شوید. نصب‌کننده MoAssistant را در فهرست افزونه‌های فعال می‌گذارد و پس از ورود، دایره خودکار ظاهر می‌شود. روی دایره راست‌کلیک کنید تا تنظیمات باز شود.
 
 ## تنظیم API سازگار با OpenAI
 
@@ -40,13 +40,12 @@ gnome-extensions enable moassistant@yasP.local
 
 تا وقتی افزونه فعال است، نسخهٔ پایدار روزانه بررسی می‌شود. صحت بسته با SHA-256 و سازگاری آن با نسخهٔ GNOME پیش از نصب بررسی می‌شود. بعد از نصب به‌روزرسانی، از نشست خارج شوید و دوباره وارد شوید تا نسخهٔ جدید بارگذاری شود.
 
-## ساخت و انتشار
+## اگر دایره ظاهر نشد
 
-`./build.sh` را اجرا کنید تا ZIP نصب در `dist/` ساخته شود. برای انتشار، محتوای پوشهٔ `moassistant`، از جمله `.github`، را در ریشهٔ مخزن عمومی GitHub قرار دهید. پس از ثبت و ارسال فایل‌ها، این دو دستور را در ریشهٔ همان مخزن اجرا کنید.
+پس از نصب از ZIP، یک‌بار از نشست GNOME خارج شوید و دوباره وارد شوید. اگر دایره هنوز ظاهر نشد، در برنامهٔ **Extensions** بررسی کنید که افزونه‌ها و MoAssistant فعال باشند.
 
 ```sh
-git tag v1.2.0
-git push origin v1.2.0
+gnome-extensions info moassistant@yasP.local
 ```
 
-گردش‌کار انتشار، بسته را در همان مخزن می‌سازد و به بخش Releases اضافه می‌کند. برای هر انتشار بعدی، مقدار عددی `version` را افزایش دهید و تگ را مطابق `version-name` در `metadata.json` بسازید.
+وقتی افزونه فعال باشد، مقدار `State` برابر `ACTIVE` است. روی دایره راست‌کلیک کنید تا تنظیمات باز شود.

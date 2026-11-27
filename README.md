@@ -19,18 +19,18 @@ Click the floating orb to record, then click again to transcribe. MoAssistant sh
 Install the desktop dependencies once if they are missing.
 
 ```sh
-sudo apt install python3 glib2.0-bin gstreamer1.0-tools gstreamer1.0-plugins-base \
+sudo apt install python3 libglib2.0-bin gstreamer1.0-tools gstreamer1.0-plugins-base \
   gstreamer1.0-plugins-good gir1.2-soup-3.0 gir1.2-secret-1
 ```
 
-Download `moassistant@yasP.local.shell-extension.zip` from the repository’s [Releases page](https://github.com/khalooei/moassistant/releases). For the ZIP that comes with the project, use `./install.sh` from the `moassistant` directory, or pass a downloaded ZIP as the script’s argument. To install a ZIP directly from your Downloads directory, run:
+Download `moassistant@yasP.local.shell-extension.zip` and `install.sh` into the same folder. Run the installer as your desktop user.
 
 ```sh
-gnome-extensions install --force ~/Downloads/moassistant@yasP.local.shell-extension.zip
-gnome-extensions enable moassistant@yasP.local
+cd ~/Downloads
+sh ./install.sh
 ```
 
-If GNOME has yet to discover the extension, sign out and back in, then run the `enable` command again. Right-click the orb to open Preferences. The same window opens with `gnome-extensions prefs moassistant@yasP.local`.
+The installer registers MoAssistant in your enabled extensions. After a first ZIP install, sign out and back in so GNOME can discover it. The orb appears automatically after you return. Right-click the orb to open Preferences, or run `gnome-extensions prefs moassistant@yasP.local`.
 
 ## Connect an OpenAI-compatible API
 
@@ -51,18 +51,12 @@ Open **Preferences → Updates** and turn on **Install updates automatically**. 
 
 While the extension is active, MoAssistant checks for stable releases once a day. It verifies the package’s SHA-256 digest against GitHub Releases and checks GNOME Shell compatibility before installation. Sign out and back in after an update to load the new version. Your settings stay in your GNOME profile and your API keys stay in the system keyring.
 
-## Build and publish
+## If the orb does not appear
+
+After installing from ZIP, sign out of GNOME and sign back in. If the orb is still missing, open the **Extensions** app and check that both extensions and MoAssistant are enabled.
 
 ```sh
-./build.sh
-./install.sh
+gnome-extensions info moassistant@yasP.local
 ```
 
-The build puts the installable bundle in `dist/`. Publish the **contents** of `moassistant` at the root of the public GitHub repository, including `.github/workflows/release.yml`. With the source committed and pushed, publish this version by pushing its tag:
-
-```sh
-git tag v1.2.0
-git push origin v1.2.0
-```
-
-The workflow checks that the tag matches `version-name` in `metadata.json`, embeds the repository URL into the bundle, and attaches the ZIP to a stable GitHub release. For later releases, increase the integer `version`, set `version-name` to the new semantic version, and push the matching `vMAJOR.MINOR.PATCH` tag.
+When MoAssistant is active, `State` reads `ACTIVE`. Right-click the orb to open Preferences.
